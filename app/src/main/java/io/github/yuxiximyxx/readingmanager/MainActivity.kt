@@ -42,12 +42,12 @@ import io.github.yuxiximyxx.readingmanager.common.Channel
 import io.github.yuxiximyxx.readingmanager.common.RmLog
 import io.github.yuxiximyxx.readingmanager.common.ShelfSnapshot
 import io.github.yuxiximyxx.readingmanager.data.ShelfRepository
-import io.github.yuxiximyxx.readingmanager.ui.AboutPage
 import io.github.yuxiximyxx.readingmanager.ui.DockTab
 import io.github.yuxiximyxx.readingmanager.ui.FloatingGlassBar
-import io.github.yuxiximyxx.readingmanager.ui.IconAbout
+import io.github.yuxiximyxx.readingmanager.ui.IconSettings
 import io.github.yuxiximyxx.readingmanager.ui.IconShelf
 import io.github.yuxiximyxx.readingmanager.ui.IconSources
+import io.github.yuxiximyxx.readingmanager.ui.SettingsPage
 import io.github.yuxiximyxx.readingmanager.ui.ShelfPage
 import io.github.yuxiximyxx.readingmanager.ui.SourcesPage
 import io.github.yuxiximyxx.readingmanager.ui.dockBottomPadding
@@ -60,7 +60,7 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 import java.io.File
 
 /**
- * 阅读管理器主界面：书架 / 来源 / 关于三页 + 悬浮玻璃底栏。
+ * 阅读管理器主界面：书架 / 来源 / 设置三页 + 悬浮玻璃底栏。
  * 同一个 APK 的另一面是 LSPosed 模块（xposed 包），驻在阅读
  * （Legado）进程内抓书架与执行打开指令，两边靠 Download 通道
  * 文件同步（见 common/Channel）。
@@ -205,6 +205,11 @@ private fun AppRoot() {
                 backdrop = backdrop,
                 shelf = shelf,
                 storageGranted = storageGranted,
+                onGrantStorage = { grantStorage() },
+                bottomPadding = bottomPadding,
+            )
+            else -> SettingsPage(
+                backdrop = backdrop,
                 diagEnabled = diagEnabled,
                 onDiagChange = { newValue ->
                     diagEnabled = newValue
@@ -217,11 +222,6 @@ private fun AppRoot() {
                     }
                 },
                 onExportLogs = { exportLogs() },
-                onGrantStorage = { grantStorage() },
-                bottomPadding = bottomPadding,
-            )
-            else -> AboutPage(
-                backdrop = backdrop,
                 bottomPadding = bottomPadding,
             )
         }
@@ -230,7 +230,7 @@ private fun AppRoot() {
             tabs = listOf(
                 DockTab(IconShelf, "书架"),
                 DockTab(IconSources, "来源"),
-                DockTab(IconAbout, "关于"),
+                DockTab(IconSettings, "设置"),
             ),
             selectedIndex = tab,
             onSelect = { tab = it },

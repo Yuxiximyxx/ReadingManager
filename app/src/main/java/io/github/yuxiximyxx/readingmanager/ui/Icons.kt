@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * 底栏三个图标（自绘填充矢量，避免依赖 miuix-icons 的具体命名）：
- * 书架 = 打开的书、来源 = 四宫格、关于 = 人像。24dp 视口，
+ * 书架 = 打开的书、来源 = 四宫格、设置 = 滑杆。24dp 视口，
  * 单色填充，颜色由 Icon 的 tint 决定。
  */
 private fun vectorIcon(name: String, draw: PathBuilder.() -> Unit): ImageVector =
@@ -103,19 +103,46 @@ val IconRefresh: ImageVector = ImageVector.Builder(
     }
 }.build()
 
-/** 关于：人像（头 + 肩）。 */
-val IconAbout: ImageVector = vectorIcon("about") {
-    moveTo(12f, 12.2f)
-    curveTo(9.9f, 12.2f, 8.2f, 10.4f, 8.2f, 8.2f)
-    curveTo(8.2f, 6f, 9.9f, 4.2f, 12f, 4.2f)
-    curveTo(14.1f, 4.2f, 15.8f, 6f, 15.8f, 8.2f)
-    curveTo(15.8f, 10.4f, 14.1f, 12.2f, 12f, 12.2f)
+/** 设置：两条滑杆（横杆分段 + 圆环旋钮，EvenOdd 挖空内圈）。 */
+val IconSettings: ImageVector = vectorIcon("settings") {
+    // 上杆：y 6.1–7.9，旋钮在 x=15（外 r2.9 / 内 r1.5）
+    moveTo(3f, 6.1f)
+    lineTo(11.6f, 6.1f)
+    lineTo(11.6f, 7.9f)
+    lineTo(3f, 7.9f)
     close()
-    moveTo(12f, 14.4f)
-    curveTo(8.2f, 14.4f, 4.6f, 16.6f, 4.6f, 19.4f)
-    lineTo(4.6f, 20f)
-    lineTo(19.4f, 20f)
-    lineTo(19.4f, 19.4f)
-    curveTo(19.4f, 16.6f, 15.8f, 14.4f, 12f, 14.4f)
+    moveTo(18.4f, 6.1f)
+    lineTo(21f, 6.1f)
+    lineTo(21f, 7.9f)
+    lineTo(18.4f, 7.9f)
+    close()
+    moveTo(17.9f, 7f)
+    arcTo(2.9f, 2.9f, 0f, false, true, 12.1f, 7f)
+    arcTo(2.9f, 2.9f, 0f, false, true, 17.9f, 7f)
+    close()
+    moveTo(16.5f, 7f)
+    arcTo(1.5f, 1.5f, 0f, false, true, 13.5f, 7f)
+    arcTo(1.5f, 1.5f, 0f, false, true, 16.5f, 7f)
+    close()
+    // 下杆：y 15.1–16.9，旋钮在 x=9
+    moveTo(3f, 15.1f)
+    lineTo(5.6f, 15.1f)
+    lineTo(5.6f, 16.9f)
+    lineTo(3f, 16.9f)
+    close()
+    moveTo(12.4f, 15.1f)
+    lineTo(21f, 15.1f)
+    lineTo(21f, 16.9f)
+    lineTo(12.4f, 16.9f)
+    close()
+    moveTo(11.9f, 16f)
+    arcTo(2.9f, 2.9f, 0f, false, true, 6.1f, 16f)
+    arcTo(2.9f, 2.9f, 0f, false, true, 11.9f, 16f)
+    close()
+    moveTo(10.5f, 16f)
+    arcTo(1.5f, 1.5f, 0f, false, true, 7.5f, 16f)
+    arcTo(1.5f, 1.5f, 0f, false, true, 10.5f, 16f)
     close()
 }
+
+

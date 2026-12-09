@@ -27,7 +27,6 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.extra.SuperSwitch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -35,16 +34,13 @@ import java.util.Locale
 
 /**
  * 来源页：四家接入状态（未接入就是未接入，不放假数据）+ 同步通道
- * 状态 + 诊断（日志开关与导出）。
+ * 状态。诊断（日志开关与导出）已归设置页，本页不再放。
  */
 @Composable
 fun SourcesPage(
     backdrop: LayerBackdrop,
     shelf: ShelfSnapshot?,
     storageGranted: Boolean,
-    diagEnabled: Boolean,
-    onDiagChange: (Boolean) -> Unit,
-    onExportLogs: () -> Unit,
     onGrantStorage: () -> Unit,
     bottomPadding: Dp,
 ) {
@@ -69,8 +65,8 @@ fun SourcesPage(
                         SourceRow(
                             source = source,
                             shelf = shelf,
-                            installedVersion = ShelfRepository.installedVersion(
-                                context, source.packageName,
+                            installedVersion = ShelfRepository.installedVersionAny(
+                                context, source,
                             ),
                         )
                     }
@@ -101,36 +97,6 @@ fun SourcesPage(
                         fontSize = 13.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            SmallTitle(text = "诊断")
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SuperSwitch(
-                        title = "诊断日志",
-                        summary = "记录抓取与跳转的每一步，排查问题时导出发回",
-                        checked = diagEnabled,
-                        onCheckedChange = onDiagChange,
-                    )
-                    RowDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "导出日志", fontSize = 15.sp)
-                            Text(
-                                text = "管理器日志 + 模块在阅读进程内的日志，一份打包",
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        Button(onClick = onExportLogs) { Text(text = "导出") }
-                    }
                 }
             }
 

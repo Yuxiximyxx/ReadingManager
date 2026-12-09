@@ -61,9 +61,10 @@ object LegadoAdapter {
     fun init(application: Application) {
         if (!inited.compareAndSet(false, true)) return
         app = application
-        // 只在主进程干活（Legado 的其他进程不碰）
+        // 只在主进程干活（Legado 的其他进程不碰）：主进程名 == 宿主包名
+        // （kazusa / app 两包都按实际宿主包名判，不写死某一个）
         val process = Application.getProcessName()
-        if (process != Channel.LEGADO_PACKAGE) {
+        if (process != application.packageName) {
             RmLog.i(TAG, "skip non-main process: $process")
             return
         }
@@ -199,7 +200,7 @@ object LegadoAdapter {
         if (!force && fp == lastFingerprint) return
         val snapshot = ShelfSnapshot(
             source = Channel.SOURCE_LEGADO,
-            packageName = Channel.LEGADO_PACKAGE,
+            packageName = app?.packageName ?: Channel.LEGADO_PACKAGE_KAZUSA,
             syncedAt = System.currentTimeMillis(),
             books = books.sortedByDescending { it.lastReadTime },
         )
@@ -328,7 +329,8 @@ object LegadoAdapter {
 
         return try {
             val intent = Intent().apply {
-                setClassName(Channel.LEGADO_PACKAGE, READ_ACTIVITY)
+                // 目标包用宿主实际包名（kazusa / app），类名两包同为 io.legado.app.*
+                setClassName(ctx.packageName, READ_ACTIVITY)
                 putExtra("bookUrl", cmd.bookKey)
             }
             val starter = currentActivity

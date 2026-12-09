@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,12 +38,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.highlight.Highlight
 import io.github.yuxiximyxx.readingmanager.BuildConfig
 import io.github.yuxiximyxx.readingmanager.R
 import io.github.yuxiximyxx.readingmanager.data.ShelfRepository
@@ -52,29 +48,35 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.extra.SuperSwitch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.min
 
 private const val REPO_URL = "https://github.com/Yuxiximyxx/ReadingManager"
 
 /**
- * 关于页（规范 §8 范式）：玻璃头部面板托图标 → 应用名 → 版本行 →
- * 检查更新主按钮 → 版本卡 → 简介卡 → 项目卡 → 页脚。背景一整面
- * （主色渐变从顶栏区铺满），头部面板只采背景层。
+ * 设置页：原「关于」整页收进本页作「关于」一节（规范 §8 范式：头部
+ * 面板 → 应用名 → 版本行 → 检查更新 → 版本卡 → 简介卡 → 项目卡 →
+ * 页脚），诊断（日志开关与导出）也归到这里，分组卡片落位。
+ *
+ * 头部面板按 §6.2/§8 走非采样磨砂：它坐在内容采样层之内，真采样
+ * 会采到自己——只用磨砂填充 + 高光描边，不挂 drawBackdrop；尺寸
+ * 照 §8 标准：高约 92dp、托图标约 58dp。
  */
 @Composable
-fun AboutPage(
+fun SettingsPage(
     backdrop: LayerBackdrop,
+    diagEnabled: Boolean,
+    onDiagChange: (Boolean) -> Unit,
+    onExportLogs: () -> Unit,
     bottomPadding: Dp,
 ) {
     val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
-    val bgBackdrop = rememberLayerBackdrop()
     val scope = rememberCoroutineScope()
     var updateState by remember { mutableStateOf<UpdateUi>(UpdateUi.Idle) }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 背景一整面：主色渐变铺满含顶栏区域
+        // 背景一整面：主色渐变铺满含顶栏区域（§8）
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -86,12 +88,11 @@ fun AboutPage(
                             scheme.surface,
                         ),
                     ),
-                )
-                .layerBackdrop(bgBackdrop),
+                ),
         )
         RmTopChrome(
             backdrop = backdrop,
-            topBar = {},
+            topBar = { RmTopBar(title = "设置", backdrop = backdrop) },
         ) { contentModifier ->
             Column(
                 modifier = contentModifier
@@ -99,45 +100,9 @@ fun AboutPage(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
             ) {
-                Spacer(Modifier.height(topChromeClearance() - 40.dp))
+                Spacer(Modifier.height(topChromeClearance()))
 
-                // 头部玻璃面板（本页唯一玻璃大件，只采背景层）
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(92.dp)
-                        .drawBackdrop(
-                            backdrop = bgBackdrop,
-                            shape = { RoundedCornerShape(16.dp) },
-                            effects = {
-                                blur(20.dp.toPx())
-                                lens(
-                                    refractionHeight = min(24.dp.toPx(), size.minDimension / 2f),
-                                    refractionAmount = min(24.dp.toPx(), size.minDimension),
-                                    chromaticAberration = true,
-                                )
-                            },
-                            highlight = { Highlight(alpha = 0.85f) },
-                            onDrawSurface = {
-                                drawRect(scheme.surface.copy(alpha = 0.35f))
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF2E4A3D)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        androidx.compose.foundation.Image(
-                            painter = painterResource(R.drawable.ic_launcher_foreground),
-                            contentDescription = null,
-                            modifier = Modifier.size(58.dp),
-                        )
-                    }
-                }
+                FrostedHeaderPanel()
 
                 Spacer(Modifier.height(16.dp))
                 Text(
@@ -213,6 +178,36 @@ fun AboutPage(
                 }
 
                 Spacer(Modifier.height(12.dp))
+                SmallTitle(text = "诊断")
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        SuperSwitch(
+                            title = "诊断日志",
+                            summary = "记录抓取与跳转的每一步，排查问题时导出发回",
+                            checked = diagEnabled,
+                            onCheckedChange = onDiagChange,
+                        )
+                        SettingsDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "导出日志", fontSize = 15.sp)
+                                Text(
+                                    text = "管理器日志 + 模块在阅读进程内的日志，一份打包",
+                                    fontSize = 13.sp,
+                                    color = scheme.onSurfaceVariantSummary,
+                                )
+                            }
+                            Button(onClick = onExportLogs) { Text(text = "导出") }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
                 SmallTitle(text = "简介")
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -271,6 +266,64 @@ fun AboutPage(
             }
         }
     }
+}
+
+/**
+ * 头部面板（§8 标准尺寸：高 92dp、图标 58dp）：非采样磨砂——
+ * 磨砂渐变填充 + 高光渐变描边，不采样任何 backdrop（§6.2）。
+ */
+@Composable
+private fun FrostedHeaderPanel() {
+    val scheme = MiuixTheme.colorScheme
+    val dark = scheme.surface.luminance() < 0.5f
+    val shape = RoundedCornerShape(16.dp)
+    val fill = Brush.verticalGradient(
+        if (dark) {
+            listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.05f))
+        } else {
+            listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.30f))
+        },
+    )
+    val rimTop = if (dark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.9f)
+    val rimBottom = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
+    val rim = Brush.verticalGradient(
+        0f to rimTop, 0.35f to rimTop.copy(alpha = 0f),
+        0.65f to rimBottom.copy(alpha = 0f), 1f to rimBottom,
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(92.dp)
+            .clip(shape)
+            .background(fill)
+            .border(1.5.dp, rim, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF2E4A3D)),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.foundation.Image(
+                painter = painterResource(R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = Modifier.size(58.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(0.5.dp)
+            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.5f)),
+    )
 }
 
 @Composable

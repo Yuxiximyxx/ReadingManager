@@ -36,7 +36,17 @@ object Channel {
     const val NOMEDIA = ".nomedia"
 
     const val SOURCE_LEGADO = "legado"
+
+    /** 小乐在用的阅读是 MD3 版（kazusa 构建），这是主目标包。 */
+    const val LEGADO_PACKAGE_KAZUSA = "io.legado.kazusa"
+
+    /** 上游原版包名，同源（类名仍 io.legado.app.*、legado.db 同构），一并可认。 */
     const val LEGADO_PACKAGE = "io.legado.app"
+
+    /** 适配层认的 Legado 系包名集合：hook 入口与作用域都按这个判。 */
+    val LEGADO_PACKAGES: Set<String> = setOf(LEGADO_PACKAGE_KAZUSA, LEGADO_PACKAGE)
+
+    fun isLegadoPackage(pkg: String?): Boolean = pkg != null && pkg in LEGADO_PACKAGES
 
     val baseDir: File
         get() = File(

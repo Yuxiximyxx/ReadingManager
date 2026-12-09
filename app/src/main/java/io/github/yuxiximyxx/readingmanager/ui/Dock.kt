@@ -265,6 +265,7 @@ fun FloatingGlassBar(
             anim.press()
             val pointerId = down.id
             var finished = false
+            var dragged = false
             while (!finished) {
                 val event = awaitPointerEvent()
                 val change = event.changes.fastFirstOrNull { it.id == pointerId }
@@ -277,7 +278,15 @@ fun FloatingGlassBar(
                         finished = true
                     }
                     change.changedToUpIgnoreConsumed() -> {
-                        val target = anim.value.roundToInt().coerceIn(0, tabs.size - 1)
+                        // 点击与拖动分开算目标页：拖动的位置映射本来就对，
+                        // 沿用动画值取整；纯点击不能用 anim.value 取整——
+                        // 弹簧还没跑完时值正落在中间页附近，远端标签会被
+                        // 算成中间页。点击的目标就是按下时命中的那一格。
+                        val target = if (dragged) {
+                            anim.value.roundToInt().coerceIn(0, tabs.size - 1)
+                        } else {
+                            downIndex
+                        }
                         currentIndex = target
                         anim.animateToValue(target.toFloat())
                         scope.launch {
@@ -287,6 +296,11 @@ fun FloatingGlassBar(
                         finished = true
                     }
                     change.position != change.previousPosition -> {
+                        if ((change.position - down.position).getDistance() >
+                            viewConfiguration.touchSlop
+                        ) {
+                            dragged = true
+                        }
                         val delta = change.position.x - change.previousPosition.x
                         anim.updateValue(
                             downIndex + (change.position.x - down.position.x) / slotWidthPx,

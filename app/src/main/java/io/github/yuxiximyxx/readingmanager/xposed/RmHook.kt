@@ -11,14 +11,15 @@ import io.github.yuxiximyxx.readingmanager.common.RmLog
 
 /**
  * 模块入口（assets/xposed_init 指向本类）。第一期作用域只有
- * 独立版阅读 Legado（io.legado.app）：在宿主 Application.onCreate
- * 后把 [LegadoAdapter] 装进宿主进程，之后抓取/跳转全在宿主进程内
- * 完成（数据与入口都是宿主自己的，不跨进程调管理器）。
+ * 独立版阅读 Legado 系（io.legado.kazusa 为主、io.legado.app 同源
+ * 一并认）：在宿主 Application.onCreate 后把 [LegadoAdapter] 装进
+ * 宿主进程，之后抓取/跳转全在宿主进程内完成（数据与入口都是宿主
+ * 自己的，不跨进程调管理器）。
  */
 class RmHook : IXposedHookLoadPackage {
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
-        if (lpparam.packageName != Channel.LEGADO_PACKAGE) return
+        if (!Channel.isLegadoPackage(lpparam.packageName)) return
         try {
             XposedHelpers.findAndHookMethod(
                 Application::class.java,
@@ -35,7 +36,9 @@ class RmHook : IXposedHookLoadPackage {
                     }
                 },
             )
-            XposedBridge.log("[ReadingManager] hook installed: Application.onCreate (legado)")
+            XposedBridge.log(
+                "[ReadingManager] hook installed: Application.onCreate (${lpparam.packageName})",
+            )
         } catch (t: Throwable) {
             XposedBridge.log("[ReadingManager] hook install FAILED: ${t.message}")
         }

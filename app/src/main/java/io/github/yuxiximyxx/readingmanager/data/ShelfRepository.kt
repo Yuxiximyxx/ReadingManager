@@ -19,20 +19,28 @@ import java.util.UUID
 data class SourceInfo(
     val id: String,
     val displayName: String,
-    val packageName: String,
+    /** 候选包名（同一来源的同源构建可能有多个包，如阅读的 kazusa / 原版）。 */
+    val packageNames: List<String>,
     /** 本版是否已接入抓取/跳转。 */
     val supported: Boolean,
-)
+) {
+    /** 主包名（登记顺序第一个）。 */
+    val packageName: String get() = packageNames.first()
+}
 
 object ShelfRepository {
 
     const val TAG = "repo"
 
     val SOURCES: List<SourceInfo> = listOf(
-        SourceInfo(Channel.SOURCE_LEGADO, "阅读", Channel.LEGADO_PACKAGE, supported = true),
-        SourceInfo("qidian", "起点读书", "com.qidian.QDReader", supported = false),
-        SourceInfo("qqreader", "QQ阅读", "com.qq.reader", supported = false),
-        SourceInfo("fanqie", "番茄小说", "com.dragon.read.oversea.gp", supported = false),
+        SourceInfo(
+            Channel.SOURCE_LEGADO, "阅读",
+            listOf(Channel.LEGADO_PACKAGE_KAZUSA, Channel.LEGADO_PACKAGE),
+            supported = true,
+        ),
+        SourceInfo("qidian", "起点读书", listOf("com.qidian.QDReader"), supported = false),
+        SourceInfo("qqreader", "QQ阅读", listOf("com.qq.reader"), supported = false),
+        SourceInfo("fanqie", "番茄小说", listOf("com.dragon.read.oversea.gp"), supported = false),
     )
 
     fun sourceInfo(id: String): SourceInfo? = SOURCES.firstOrNull { it.id == id }
@@ -42,6 +50,14 @@ object ShelfRepository {
         context.packageManager.getPackageInfo(pkg, 0).versionName
     } catch (e: PackageManager.NameNotFoundException) {
         null
+    }
+
+    /** 候选包名里第一个装了的版本号（多包来源按登记顺序探）。 */
+    fun installedVersionAny(context: Context, source: SourceInfo): String? {
+        for (pkg in source.packageNames) {
+            installedVersion(context, pkg)?.let { return it }
+        }
+        return null
     }
 
     fun isInstalled(context: Context, pkg: String): Boolean =
@@ -79,17 +95,22 @@ object ShelfRepository {
             "open_cmd 写入 ${if (ok) "成功" else "失败"}: ${book.name} -> ${book.chapterIndex}",
         )
         // 无论写没写成都把宿主带到前台：写成了模块会接力跳章，
-        // 没写成用户也落在宿主里，可以手动继续读
+        // 没写成用户也落在宿主里，可以手动继续读。多包来源逐个候选
+        // 探启动入口（阅读 kazusa / 原版哪个装了用哪个）。
         runCatching {
-            val launch = context.packageManager.getLaunchIntentForPackage(book.let {
-                sourceInfo(it.source)?.packageName ?: Channel.LEGADO_PACKAGE
-            })
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launch)
-            } else {
-                RmLog.w(TAG, "宿主未安装或无启动入口")
+            val candidates = sourceInfo(book.source)?.packageNames
+                ?: listOf(Channel.LEGADO_PACKAGE_KAZUSA, Channel.LEGADO_PACKAGE)
+            var launched = false
+            for (pkg in candidates) {
+                val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(launch)
+                    launched = true
+                    break
+                }
             }
+            if (!launched) RmLog.w(TAG, "宿主未安装或无启动入口: $candidates")
         }.onFailure { RmLog.e(TAG, "拉起宿主失败", it) }
         return ok
     }
