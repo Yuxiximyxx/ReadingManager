@@ -38,7 +38,7 @@ object Channel {
     const val SOURCE_LEGADO = "legado"
 
     /** 小乐在用的阅读是 MD3 版（kazusa 构建），这是主目标包。 */
-    const val LEGADO_PACKAGE_KAZUSA = "io.legado.kazusa"
+    const val LEGADO_PACKAGE_KAZUSA = "io.legato.kazusa"
 
     /** 上游原版包名，同源（类名仍 io.legado.app.*、legado.db 同构），一并可认。 */
     const val LEGADO_PACKAGE = "io.legado.app"

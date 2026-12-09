@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 模块入口（assets/xposed_init 指向本类）。第一期作用域只有
- * 独立版阅读 Legado 系（io.legado.kazusa 为主、io.legado.app 同源
+ * 独立版阅读 Legado 系（io.legato.kazusa 为主、io.legado.app 同源
  * 一并认）：在宿主 Application.onCreate 后把 [LegadoAdapter] 装进
  * 宿主进程，之后抓取/跳转全在宿主进程内完成（数据与入口都是宿主
  * 自己的，不跨进程调管理器）。

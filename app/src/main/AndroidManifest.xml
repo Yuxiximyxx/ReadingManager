@@ -6,7 +6,7 @@
          不声明 getPackageInfo 一律 NameNotFound、会误报「未安装」。
          不用 QUERY_ALL_PACKAGES 这种全量权限。 -->
     <queries>
-        <package android:name="io.legado.kazusa" />
+        <package android:name="io.legato.kazusa" />
         <package android:name="io.legado.app" />
         <package android:name="com.qidian.QDReader" />
         <package android:name="com.qq.reader" />

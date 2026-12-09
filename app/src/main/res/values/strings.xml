@@ -3,7 +3,7 @@
     <string name="app_name">阅读管理器</string>
     <!-- LSPosed 推荐作用域：独立版阅读 + 本模块自身 -->
     <string-array name="xposedscope">
-        <item>io.legado.kazusa</item>
+        <item>io.legato.kazusa</item>
         <item>io.legado.app</item>
         <item>io.github.yuxiximyxx.readingmanager</item>
     </string-array>
