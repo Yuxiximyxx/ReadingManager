@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 打开的书：左右两页 + 书脊 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,40 C47,34.5 37,32.5 27,34.5 L27,73 C37,71 47,73 54,78.5 C61,73 71,71 81,73 L81,34.5 C71,32.5 61,34.5 54,40 Z" />
+    <path
+        android:fillColor="#2E4A3D"
+        android:pathData="M52.8,41.5 L55.2,41.5 L55.2,77 L52.8,77 Z" />
+    <path
+        android:fillColor="#2E4A3D"
+        android:pathData="M33,43 C39,41.8 44.5,42.6 49,45 L49,48.5 C44.5,46.1 39,45.3 33,46.5 Z" />
+    <path
+        android:fillColor="#2E4A3D"
+        android:pathData="M59,45 C63.5,42.6 69,41.8 75,43 L75,46.5 C69,45.3 63.5,46.1 59,48.5 Z" />
+    <path
+        android:fillColor="#2E4A3D"
+        android:pathData="M33,53 C39,51.8 44.5,52.6 49,55 L49,58.5 C44.5,56.1 39,55.3 33,56.5 Z" />
+    <path
+        android:fillColor="#2E4A3D"
+        android:pathData="M59,55 C63.5,52.6 69,51.8 75,53 L75,56.5 C69,55.3 63.5,56.1 59,58.5 Z" />
+</vector>

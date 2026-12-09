@@ -1,0 +1,264 @@
+package io.github.yuxiximyxx.readingmanager.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import io.github.yuxiximyxx.readingmanager.common.BookEntry
+import io.github.yuxiximyxx.readingmanager.common.ShelfSnapshot
+import io.github.yuxiximyxx.readingmanager.data.ShelfRepository
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** 最后阅读时间的相对表述。 */
+internal fun relTime(ts: Long): String {
+    if (ts <= 0) return ""
+    val diff = System.currentTimeMillis() - ts
+    return when {
+        diff < 60_000 -> "刚刚"
+        diff < 3_600_000 -> "${diff / 60_000} 分钟前"
+        diff < 86_400_000 -> "${diff / 3_600_000} 小时前"
+        diff < 172_800_000 -> "昨天 " + SimpleDateFormat("HH:mm", Locale.US).format(Date(ts))
+        else -> SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(ts))
+    }
+}
+
+@Composable
+fun ShelfPage(
+    backdrop: LayerBackdrop,
+    shelf: ShelfSnapshot?,
+    storageGranted: Boolean,
+    onRefresh: () -> Unit,
+    onOpenBook: (BookEntry) -> Unit,
+    onGrantStorage: () -> Unit,
+    bottomPadding: Dp,
+) {
+    RmTopChrome(
+        backdrop = backdrop,
+        topBar = {
+            RmTopBar(title = "书架", backdrop = backdrop) {
+                GlassCircleButton(
+                    backdrop = backdrop,
+                    icon = IconRefresh,
+                    description = "刷新书架",
+                    onClick = onRefresh,
+                )
+            }
+        },
+    ) { contentModifier ->
+        LazyColumn(
+            modifier = contentModifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 16.dp, end = 16.dp, bottom = bottomPadding,
+            ),
+        ) {
+            item { Spacer(Modifier.height(topChromeClearance())) }
+            if (!storageGranted) {
+                item {
+                    GuideCard(
+                        title = "需要全部文件访问权限",
+                        body = "管理器与各阅读软件之间靠公共下载目录里的通道文件同步书架，" +
+                            "需要授予「全部文件访问」才能读写这条通道。",
+                        buttonText = "去授权",
+                        onButton = onGrantStorage,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+            when {
+                shelf == null -> item {
+                    GuideCard(
+                        title = "还没有同步到书架",
+                        body = "1. 在 LSPosed 里给本模块勾选作用域「阅读」；\n" +
+                            "2. 强停一次阅读，让模块进进程；\n" +
+                            "3. 在阅读里打开任意一本书读几页，再回到这里刷新。\n" +
+                            "模块会把书架和进度抓到通道里，显示在这一页。",
+                        buttonText = null,
+                        onButton = null,
+                    )
+                }
+                shelf.books.isEmpty() -> item {
+                    GuideCard(
+                        title = "书架是空的",
+                        body = "已经连上阅读，但它的书架里还没有书。先在阅读里添加书籍并读几页，" +
+                            "再回到这里刷新。",
+                        buttonText = null,
+                        onButton = null,
+                    )
+                }
+                else -> items(shelf.books, key = { it.source + "|" + it.bookKey }) { book ->
+                    BookCard(book = book, onClick = { onOpenBook(book) })
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideCard(
+    title: String,
+    body: String,
+    buttonText: String?,
+    onButton: (() -> Unit)?,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = body,
+                fontSize = 14.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            if (buttonText != null && onButton != null) {
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onButton) { Text(text = buttonText) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookCard(book: BookEntry, onClick: () -> Unit) {
+    val scheme = MiuixTheme.colorScheme
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 封面：有则显示（网络/本地文件），没有用书名首字占位
+            Box(
+                modifier = Modifier
+                    .size(width = 46.dp, height = 64.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(scheme.surfaceContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (book.coverUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = if (book.coverUrl.startsWith("/")) File(book.coverUrl)
+                        else book.coverUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Text(
+                        text = book.name.take(1),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = book.name.ifBlank { "（无书名）" },
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    SourceChip(source = book.source)
+                }
+                Spacer(Modifier.height(4.dp))
+                val authorLine = listOf(book.author, book.originName)
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+                if (authorLine.isNotBlank()) {
+                    Text(
+                        text = authorLine,
+                        fontSize = 13.sp,
+                        color = scheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                val chapterText = book.chapterTitle.ifBlank {
+                    if (book.chapterIndex >= 0) "第 ${book.chapterIndex + 1} 章" else ""
+                }
+                val progress = buildString {
+                    append(chapterText)
+                    if (book.totalChapters > 0 && book.chapterIndex >= 0) {
+                        append("（${book.chapterIndex + 1}/${book.totalChapters}）")
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (progress.isNotBlank()) {
+                        Text(
+                            text = progress,
+                            fontSize = 13.sp,
+                            color = scheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f, fill = false))
+                    }
+                    val time = relTime(book.lastReadTime)
+                    if (time.isNotBlank()) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = time,
+                            fontSize = 12.sp,
+                            color = scheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceChip(source: String) {
+    val scheme = MiuixTheme.colorScheme
+    val label = ShelfRepository.sourceInfo(source)?.displayName ?: source
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(scheme.primary.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(text = label, fontSize = 11.sp, color = scheme.primary)
+    }
+}
