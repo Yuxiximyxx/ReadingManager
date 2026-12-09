@@ -9,7 +9,7 @@ miuix = "0.8.8"
 xposedApi = "82"
 kyantBackdrop = "2.0.1"
 kyantShapes = "1.2.1"
-haze = "2.0.1"
+haze = "1.7.3"
 coil3 = "3.2.0"
 
 [libraries]

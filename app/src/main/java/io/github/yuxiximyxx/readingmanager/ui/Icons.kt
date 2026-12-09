@@ -82,11 +82,16 @@ val IconRefresh: ImageVector = ImageVector.Builder(
         strokeLineWidth = 2.2f,
         strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
     ) {
+        // 圆心 (12,12)、半径 7.5：起点 40° → 终点 325°（顺时针 285°）
+        moveTo(17.75f, 16.82f)
         arcTo(
-            rect = androidx.compose.ui.geometry.Rect(4.5f, 4.5f, 19.5f, 19.5f),
-            startAngleDegrees = 40f,
-            sweepAngleDegrees = 285f,
-            forceMoveTo = true,
+            horizontalEllipseRadius = 7.5f,
+            verticalEllipseRadius = 7.5f,
+            theta = 0f,
+            isMoreThanHalf = true,
+            isPositiveArc = true,
+            x1 = 18.14f,
+            y1 = 7.70f,
         )
     }
     path(fill = SolidColor(Color.Black)) {

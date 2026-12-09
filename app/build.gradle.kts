@@ -198,9 +198,8 @@ dependencies {
     implementation(libs.kyant.backdrop)
     implementation(libs.kyant.shapes)
 
-    // 顶栏渐进模糊（规范 §6.6，haze 2.0.1 与魔方同版）
+    // 顶栏渐进模糊（规范 §6.6，haze 1.7.3 经典 API，与星际同版）
     implementation(libs.haze)
-    implementation(libs.haze.blur)
 
     // 封面加载
     implementation(libs.coil.compose)

@@ -213,7 +213,6 @@ fun GlassCircleButton(
     val offset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val viewConfig = LocalViewConfiguration.current
     val pressSpec = spring(1f, 1000f, 0.001f)
-    val deformSpec = spring(0.5f, 300f, 0.1f)
 
     Box(
         modifier = modifier
@@ -251,7 +250,7 @@ fun GlassCircleButton(
                     }
                     if (up && moved < viewConfig.touchSlop) onClick()
                     scope.launch { press.animateTo(0f, pressSpec) }
-                    scope.launch { offset.animateTo(Offset.Zero, deformSpec) }
+                    scope.launch { offset.animateTo(Offset.Zero, spring(0.5f, 300f)) }
                 }
             },
         contentAlignment = Alignment.Center,

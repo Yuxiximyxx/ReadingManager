@@ -233,15 +233,15 @@ fun FloatingGlassBar(
     val density = LocalDensity.current
     val slotWidthPx = with(density) { slotWidth.toPx() }
     val dockWidthPx = with(density) { dockWidth.toPx() }
-    val selected = selectedIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+    val selectedIdx = selectedIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
 
     val scope = rememberCoroutineScope()
-    var currentIndex by remember { mutableIntStateOf(selected) }
+    var currentIndex by remember { mutableIntStateOf(selectedIdx) }
     val panelOffset = remember { Animatable(0f) }
     val anim = remember(scope, tabs.size) {
         DampedDragAnimation(
             scope = scope,
-            initialValue = selected.toFloat(),
+            initialValue = selectedIdx.toFloat(),
             valueRange = 0f..(tabs.size - 1).toFloat(),
             initialScale = 1f,
             pressedScale = 78f / 56f,
@@ -249,9 +249,9 @@ fun FloatingGlassBar(
     }
     val onSelectState = rememberUpdatedState(onSelect)
 
-    LaunchedEffect(selected) {
-        currentIndex = selected
-        if (anim.targetValue.roundToInt() != selected) anim.animateToValue(selected.toFloat())
+    LaunchedEffect(selectedIdx) {
+        currentIndex = selectedIdx
+        if (anim.targetValue.roundToInt() != selectedIdx) anim.animateToValue(selectedIdx.toFloat())
     }
 
     val gesture = Modifier.pointerInput(anim, slotWidthPx) {
@@ -416,7 +416,7 @@ fun FloatingGlassBar(
                                 .clip(shape)
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Tab
-                                    selected = index == selected
+                                    selected = index == selectedIdx
                                     onClick {
                                         currentIndex = index
                                         anim.animateToValue(index.toFloat())
