@@ -8,6 +8,7 @@ import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.yuxiximyxx.readingmanager.common.Channel
 import io.github.yuxiximyxx.readingmanager.common.RmLog
+import io.github.yuxiximyxx.readingmanager.common.StageLog
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -31,11 +32,19 @@ class RmHook : IXposedHookLoadPackage {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val app = param.thisObject as? Application ?: return
+                        // 阶段自证通道先落地：写宿主自己 Android/data 里
+                        // 的 rm_stage.log（不需要任何权限），缓冲里攒的
+                        // hook installed 行一并落盘
+                        StageLog.init(app)
                         // 阶段证据第一行：无条件进 LSPosed 日志——不依赖
                         // RmLog 初始化、不依赖文件可写、不受 diag 门控，
                         // 先证明「包命中了、onCreate 钩子触发了、跑在哪个进程」
                         XposedBridge.log(
                             "[ReadingManager] [stage] onCreate fired: pkg=${app.packageName} " +
+                                "process=${Application.getProcessName()}",
+                        )
+                        StageLog.write(
+                            "onCreate fired: pkg=${app.packageName} " +
                                 "process=${Application.getProcessName()}",
                         )
                         // 日志出口：通道 module.log + LSPosed 日志双写；
@@ -52,6 +61,10 @@ class RmHook : IXposedHookLoadPackage {
                                         "宿主进程写不了 Download/ReadingManager 目录，" +
                                         "后续日志只进 LSPosed 日志",
                                 )
+                                StageLog.write(
+                                    "module.log 写入失败：宿主进程写不了 " +
+                                        "Download/ReadingManager 目录",
+                                )
                             }
                             XposedBridge.log("[ReadingManager] $line")
                         }
@@ -63,10 +76,16 @@ class RmHook : IXposedHookLoadPackage {
                 "[ReadingManager] [stage] hook installed: pkg=${lpparam.packageName} " +
                     "process=${lpparam.processName}",
             )
+            // 此时还没有 Context，先进 StageLog 缓冲，onCreate 里 init 时落盘
+            StageLog.write(
+                "hook installed: pkg=${lpparam.packageName} " +
+                    "process=${lpparam.processName}",
+            )
         } catch (t: Throwable) {
             XposedBridge.log(
                 "[ReadingManager] hook install FAILED: ${t.javaClass.name}: ${t.message}",
             )
+            StageLog.write("hook install FAILED: ${t.javaClass.name}: ${t.message}")
         }
     }
 }

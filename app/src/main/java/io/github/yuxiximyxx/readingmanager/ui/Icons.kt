@@ -103,6 +103,48 @@ val IconRefresh: ImageVector = ImageVector.Builder(
     }
 }.build()
 
+private fun strokeIcon(
+    name: String,
+    draw: PathBuilder.() -> Unit,
+): ImageVector = ImageVector.Builder(
+    name = name,
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(
+        fill = null,
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2.4f,
+        strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+        strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+    ) { draw() }
+}.build()
+
+/** 对勾：主题选项选中标记（§4.1）。 */
+val IconCheck: ImageVector = strokeIcon("check") {
+    moveTo(5f, 12.8f)
+    lineTo(10f, 17.5f)
+    lineTo(19f, 6.8f)
+}
+
+/** 右箭头：导航行尾（§4.1）。 */
+val IconChevronRight: ImageVector = strokeIcon("chevron_right") {
+    moveTo(9.5f, 5.5f)
+    lineTo(16.5f, 12f)
+    lineTo(9.5f, 18.5f)
+}
+
+/** 返回：二级页顶栏钮。 */
+val IconBack: ImageVector = strokeIcon("back") {
+    moveTo(19.5f, 12f)
+    lineTo(5f, 12f)
+    moveTo(11f, 5.8f)
+    lineTo(4.8f, 12f)
+    lineTo(11f, 18.2f)
+}
+
 /** 设置：两条滑杆（横杆分段 + 圆环旋钮，EvenOdd 挖空内圈）。 */
 val IconSettings: ImageVector = vectorIcon("settings") {
     // 上杆：y 6.1–7.9，旋钮在 x=15（外 r2.9 / 内 r1.5）

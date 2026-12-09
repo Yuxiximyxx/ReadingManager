@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatorMutex
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -96,6 +97,13 @@ private val DOCK_MAX_WIDTH = 380.dp
 
 /** 有底栏页面的内容底部留白：导航 inset + 68 + 16 + 28 = inset + 112dp。 */
 fun dockBottomPadding(navBottom: Dp): Dp = navBottom + 112.dp
+
+/**
+ * 底部留白随悬浮开关变：悬浮时同上（inset + 112dp）；贴底时栏体
+ * 占 68dp 贴在导航区之上，留白 = inset + 68 + 12（栏上呼吸）。
+ */
+fun dockBottomPadding(navBottom: Dp, floating: Boolean): Dp =
+    if (floating) navBottom + 112.dp else navBottom + DOCK_HEIGHT + 12.dp
 
 private fun dockTargetWidth(tabCount: Int, screenWidth: Dp): Dp {
     val cap = minOf(screenWidth - 32.dp, DOCK_MAX_WIDTH)
@@ -223,8 +231,14 @@ fun FloatingGlassBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    floating: Boolean = true,
+    glass: Boolean = true,
 ) {
     val shape = RoundedCornerShape(percent = 50)
+    // 贴底形态：通栏满宽、只圆上角，坐在导航区之上不再留悬浮间隙
+    val barShape = if (floating) shape else RoundedCornerShape(
+        topStart = 20.dp, topEnd = 20.dp, bottomStart = 0.dp, bottomEnd = 0.dp,
+    )
     val scheme = MiuixTheme.colorScheme
     val darkBar = scheme.surfaceContainer.luminance() < 0.5f
     val barTint = if (darkBar) Color(0xFF121212).copy(alpha = 0.48f)
@@ -243,7 +257,7 @@ fun FloatingGlassBar(
     else Color.Black.copy(alpha = 0.10f)
 
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val dockWidth = dockTargetWidth(tabs.size, screenWidth)
+    val dockWidth = if (floating) dockTargetWidth(tabs.size, screenWidth) else screenWidth
     val slotWidth = (dockWidth - DOCK_INNER_PADDING * 2) / tabs.size
     val density = LocalDensity.current
     val slotWidthPx = with(density) { slotWidth.toPx() }
@@ -341,7 +355,7 @@ fun FloatingGlassBar(
         modifier = modifier
             .zIndex(10f)
             .navigationBarsPadding()
-            .padding(bottom = DOCK_BOTTOM_GAP),
+            .padding(bottom = if (floating) DOCK_BOTTOM_GAP else 0.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -358,41 +372,91 @@ fun FloatingGlassBar(
                     scaleY = bloom
                 },
         ) {
-            // 栏体：磨砂玻璃基底（弱折射 + 模糊），只作底
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .shadow(
-                        elevation = 10.dp,
-                        shape = shape,
-                        clip = false,
-                        ambientColor = shadowColor,
-                        spotColor = shadowColor,
-                    )
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { shape },
-                        effects = {
-                            blur(8.dp.toPx())
-                            lens(
-                                refractionHeight = min(24.dp.toPx(), size.minDimension / 2f),
-                                refractionAmount = min(24.dp.toPx(), size.minDimension),
-                                chromaticAberration = true,
-                            )
-                        },
-                        highlight = { Highlight(alpha = 0.85f) },
-                        shadow = { null },
-                        onDrawSurface = { drawRect(barTint) },
-                    )
-                    .clip(shape)
-                    .border(1.5.dp, rimBrush, shape),
-            )
+            // 栏体：玻璃开 = 磨砂玻璃基底（弱折射 + 模糊），只作底；
+            // 玻璃关 = 实色面（§4.1 底栏开关），靠阴影 + 描边离地
+            if (glass) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = barShape,
+                            clip = false,
+                            ambientColor = shadowColor,
+                            spotColor = shadowColor,
+                        )
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { barShape },
+                            effects = {
+                                blur(8.dp.toPx())
+                                lens(
+                                    refractionHeight = min(24.dp.toPx(), size.minDimension / 2f),
+                                    refractionAmount = min(24.dp.toPx(), size.minDimension),
+                                    chromaticAberration = true,
+                                )
+                            },
+                            highlight = { Highlight(alpha = 0.85f) },
+                            shadow = { null },
+                            onDrawSurface = { drawRect(barTint) },
+                        )
+                        .clip(barShape)
+                        .border(1.5.dp, rimBrush, barShape),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = barShape,
+                            clip = false,
+                            ambientColor = shadowColor,
+                            spotColor = shadowColor,
+                        )
+                        .background(
+                            if (darkBar) Color(0xFF1C1C1E) else Color(0xFFFAFAFA),
+                            barShape,
+                        )
+                        .border(1.5.dp, rimBrush, barShape),
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(DOCK_INNER_PADDING),
             ) {
-                // 药丸：统一配方，只采样页面 backdrop、只上 lens
+                // 药丸：玻璃开 = 统一配方，只采样页面 backdrop、只上 lens；
+                // 玻璃关 = 同一动画引擎驱动的实色药丸（位移/绽放/速度拉伸
+                // 公式与 layerBlock 同式，只是换成实色填充 + 阴影离地）
+                if (!glass) {
+                    Box(
+                        Modifier
+                            .width(slotWidth)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                translationX = anim.value
+                                    .coerceIn(0f, (tabs.size - 1).toFloat()) * slotWidthPx
+                                scaleX = anim.scaleX
+                                scaleY = anim.scaleY
+                                val v = anim.velocity.coerceIn(-20f, 20f) / 10f
+                                scaleX /= 1f - (v * 0.75f).coerceIn(-0.2f, 0.2f)
+                                scaleY *= 1f - (v * 0.25f).coerceIn(-0.2f, 0.2f)
+                            }
+                            .shadow(
+                                elevation = 6.dp,
+                                shape = shape,
+                                clip = false,
+                                ambientColor = shadowColor,
+                                spotColor = shadowColor,
+                            )
+                            .background(
+                                if (darkBar) Color(0xFF3A3A3C) else Color(0xFF17171C),
+                                shape,
+                            )
+                            .border(1.5.dp, rimBrush, shape),
+                    )
+                } else {
                 Box(
                     Modifier
                         .width(slotWidth)
@@ -446,6 +510,7 @@ fun FloatingGlassBar(
                             },
                         ),
                 )
+                }
                 // 可见行：画在药丸之上，字形不进透镜
                 Row(Modifier.fillMaxSize()) {
                     tabs.forEachIndexed { index, tab ->

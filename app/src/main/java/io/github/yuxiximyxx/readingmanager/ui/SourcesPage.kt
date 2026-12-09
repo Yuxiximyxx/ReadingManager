@@ -97,6 +97,26 @@ fun SourcesPage(
                         fontSize = 13.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
+                    Spacer(Modifier.height(8.dp))
+                    // 模块自证：rm_stage.log 写在宿主自己的 Android/data
+                    // 里（不需要权限），它出现 = 模块在宿主进程里跑过、
+                    // 卡点在 Download 写入；不出现 = 模块没被注入
+                    val stageInfo = androidx.compose.runtime.remember(shelf) {
+                        ShelfRepository.readStageLogInfo()
+                    }
+                    Text(
+                        text = if (stageInfo != null) {
+                            "模块阶段日志：已收到（${stageInfo.pkg} · " +
+                                "${stageInfo.lineCount} 行 · 最后更新 " +
+                                SimpleDateFormat("HH:mm:ss", Locale.US)
+                                    .format(Date(stageInfo.lastModified)) +
+                                "）——模块在阅读进程内跑过"
+                        } else {
+                            "模块阶段日志：未收到——模块还没在阅读进程内留下记录"
+                        },
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
                 }
             }
 
@@ -137,7 +157,10 @@ private fun SourceRow(
             val sub = buildString {
                 append(
                     when {
-                        installedVersion != null -> "已安装 $installedVersion"
+                        // 空串 = 探到包在、只是版本名读不到，照样算已安装
+                        installedVersion != null ->
+                            if (installedVersion.isBlank()) "已安装"
+                            else "已安装 $installedVersion"
                         else -> "未安装"
                     },
                 )

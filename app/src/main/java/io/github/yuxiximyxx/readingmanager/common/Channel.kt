@@ -58,6 +58,19 @@ object Channel {
 
     fun hasAllFilesAccess(): Boolean = Environment.isExternalStorageManager()
 
+    /** 阶段自证日志文件名（模块写在宿主私有外部目录，见 StageLog）。 */
+    const val STAGE_LOG_FILE = "rm_stage.log"
+
+    /**
+     * 某宿主包私有外部目录里的阶段日志路径：
+     * /sdcard/Android/data/<宿主包名>/files/rm_stage.log。宿主写自己
+     * 的 Android/data 不需要任何权限；管理器读它靠全部文件访问。
+     */
+    fun hostStageLogFile(pkg: String): File = File(
+        Environment.getExternalStorageDirectory(),
+        "Android/data/$pkg/files/$STAGE_LOG_FILE",
+    )
+
     // ---------- 普通文件 IO ----------
 
     fun readPlain(name: String): String? = runCatching {

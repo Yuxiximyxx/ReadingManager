@@ -50,31 +50,31 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/ReadingManager-v0.1.2.apk
+          cp "$SRC" dist/ReadingManager-v0.2.0.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/ReadingManager-v0.1.2.apk
+          "$SDK/apksigner" verify --print-certs dist/ReadingManager-v0.2.0.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.2
-          name: ReadingManager v0.1.2
+          tag_name: v0.2.0
+          name: ReadingManager v0.2.0
           body: |
-            v0.1.2：同步诊断加固 + 包可见性修复 + 设置页四修（全是修 bug，涨 c 位）。
+            v0.2.0：设置页按新范式（规范 §4.1，魔方设置页原型）重做 + 同步诊断收尾（新增功能涨 b 位）。
 
-            - 同步诊断加固：作用域已确认勾上后仍无 module.log，把诊断链逐段审了一遍——hook 链（包名匹配 → Application.onCreate 钩子 → 主进程判据 → diag 门控）没有必然静默跳过的代码，但有三个盲点：module.log 写失败被静默吞、关键阶段在 LSPosed 日志里没有独立证据、管理器导出只走普通文件 IO 读 module.log（没全部文件访问时会把「读不到」误报成「没写」）。本版给每一阶段（包命中、onCreate 触发含进程名、主进程判据的两个取值、legado.db 路径与在不在、第一份快照落盘、每次写入失败）都加了无条件双写证据（LSPosed 日志搜 [stage]），module.log 写失败本身也会报一次；导出改走通道读法并注明全部文件访问状态。
-            - 包可见性修复：来源页「阅读」明明装了却显示「未安装」——Android 11+ 没声明可见性时 getPackageInfo 探不到其他应用。manifest 已按名声明四个阅读软件（阅读含 kazusa 与原版两包）的 queries，装机/版本探测与点书拉起宿主都恢复正常，不用 QUERY_ALL_PACKAGES 全量权限。
-            - 来源页状态如实化：已接入但还没收到快照时，阅读行右侧改显示「未收到模块快照」，不再只写已接入误导。
-            - 设置页四修：①页面重组为「设置」「关于」两个带组题的分区，设置项不再藏在「诊断」名下；②应用名改走主题色，夜间模式看得见了；③头部玻璃面板宽收至 280dp 居中（高 92dp 不变，数值待目视定案）；④药丸偶发拉成长椭圆的竞态加固：release 的等待改限时、落稳后补对齐校正、药丸偏移与速度输入都钳幅，拖动手感与弹簧配方未动（低复现，属尽力加固，不保证绝迹）。
+            - 设置页重做：组题改主色小竖条 + 标题；「外观」卡只放主题三选项行（跟随系统 / 浅色 / 深色，无「软件主题」标题行，选中行右侧主色对勾，落盘立即生效）；「底栏」卡两枚真开关——悬浮底栏（关掉贴底通栏）、玻璃质感（关掉实色面），都真生效；诊断日志开关与导出日志归「设置」卡；「关于」改为一行导航行，点进二级关于页。
+            - 二级关于页（§8 范式）：头部玻璃面板按新定版改为宽高相等的方形圆角矩形（边长约 92dp、托 58dp 图标、居中、非采样磨砂），下接应用名、版本行、检查更新、版本卡、简介卡、项目卡、页脚。
+            - 阅读行「未安装」探针加固：审计结论是双候选迭代逻辑、包名常量、manifest 与发布包里的 <queries> 五包都逐字无误，代码里没有能解释的错；旧探针的真缺陷是把「包不存在 / 包不可见 / 包在但版本名为空」揉成一个 null 且异常不留痕。本版拆开判据（包在但版本名读不到算已安装）、加启动入口印证通道，并把每个候选包的原始探测结果无条件打进管理器日志（导出日志里搜 probe[），下版凭日志定案。
+            - 模块阶段自证新通道：模块把 [stage] 阶段行再写一份到宿主自己的外部文件目录（Android/data/<宿主包>/files/rm_stage.log，写自身目录不需要任何权限）。这份文件出现 = 模块确实在阅读进程内跑过、卡点在 Download 写入；始终不出现 = 模块根本没被注入、定案转 LSPosed 注入层。来源页「同步通道」卡会显示这份日志收到没有，导出日志也会带上它。原有 XposedBridge [stage] 打点保留不动。
+            - 同步管线、书架、底栏拖动/形变与药丸加固成果未动；主题与底栏开关只作用于管理器界面，不影响模块侧。
 
             真机验法：
-            1. 覆盖装后强停一次阅读再打开，LSPosed 日志页搜 [ReadingManager]：应依次看到 [stage] hook installed、onCreate fired、adapter init（main=true）、legado.db 路径、first shelf snapshot written；
-            2. 若只有 hook installed 没有 onCreate fired，或出现 module.log 写入失败，把 LSPosed 日志那几行截图发回；
-            3. 管理器书架应同步到书与进度；来源页阅读行显示「已安装 版本 · 书架 N 本」，未同步时显示「未收到模块快照」；
-            4. 设置页：设置/关于两分区一眼可辨；夜间模式下应用名清晰；头部面板明显变窄居中；
-            5. 底栏快速连点、点拖交叠多试几次，药丸不应再停在两格之间拉长。
-          files: dist/ReadingManager-v0.1.2.apk
+            1. 设置页：切浅色/深色立即生效、切回跟随系统跟系统走；关「悬浮底栏」看底栏贴底通栏、关「玻璃质感」看底栏变实色面，再逐个开回来；
+            2. 点「关于」行进二级页：方形玻璃面板居中、应用名夜间可见，返回键与左上返回钮都能退回设置页；
+            3. 强停一次阅读再打开，回管理器来源页：阅读行装机状态看是否恢复「已安装 3.26.33」；「同步通道」卡看「模块阶段日志」一行——已收到就是模块跑过（再看书架同步到没有），未收到且 LSPosed 日志也没有 [stage]，就是注入层的问题；
+            4. 若阅读行仍报未安装或阶段日志未收到，导出一份诊断日志发回（里面带 probe[ 探测原始结果与 rm_stage.log 全文）。
+          files: dist/ReadingManager-v0.2.0.apk

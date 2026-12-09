@@ -14,6 +14,7 @@ import io.github.yuxiximyxx.readingmanager.common.Channel
 import io.github.yuxiximyxx.readingmanager.common.OpenCommand
 import io.github.yuxiximyxx.readingmanager.common.RmLog
 import io.github.yuxiximyxx.readingmanager.common.ShelfSnapshot
+import io.github.yuxiximyxx.readingmanager.common.StageLog
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
@@ -63,13 +64,17 @@ object LegadoAdapter {
     private val shelfStageLogged = AtomicBoolean(false)
 
     /**
-     * 阶段证据：无条件双写（LSPosed 日志 + module.log），不受 diag
-     * 开关门控、不依赖文件可写——同步链每一环到底走没走到，先有
-     * 证据再谈修。只用于里程碑与失败，常驻轮询不走这里防刷屏。
+     * 阶段证据：无条件三写（LSPosed 日志 + module.log + 宿主私有
+     * 目录的 rm_stage.log），不受 diag 开关门控、不依赖 Download
+     * 可写——同步链每一环到底走没走到，先有证据再谈修。rm_stage.log
+     * 那份是绕不开的自证：宿主写自己的 Android/data 不需要权限，
+     * 它在不在直接区分「没注入」与「注入了但通道写不出」。只用于
+     * 里程碑与失败，常驻轮询不走这里防刷屏。
      */
     private fun stage(msg: String) {
         XposedBridge.log("[ReadingManager] [stage] $msg")
         RmLog.always(TAG, "[stage] $msg")
+        StageLog.write(msg)
     }
 
     fun init(application: Application) {

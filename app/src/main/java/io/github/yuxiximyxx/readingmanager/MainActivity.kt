@@ -48,6 +48,9 @@ import io.github.yuxiximyxx.readingmanager.ui.IconSettings
 import io.github.yuxiximyxx.readingmanager.ui.IconShelf
 import io.github.yuxiximyxx.readingmanager.ui.IconSources
 import io.github.yuxiximyxx.readingmanager.ui.SettingsPage
+import io.github.yuxiximyxx.readingmanager.ui.THEME_MODE_DARK
+import io.github.yuxiximyxx.readingmanager.ui.THEME_MODE_FOLLOW
+import io.github.yuxiximyxx.readingmanager.ui.THEME_MODE_LIGHT
 import io.github.yuxiximyxx.readingmanager.ui.ShelfPage
 import io.github.yuxiximyxx.readingmanager.ui.SourcesPage
 import io.github.yuxiximyxx.readingmanager.ui.dockBottomPadding
@@ -81,22 +84,67 @@ class MainActivity : ComponentActivity() {
                 .build()
         }
         setContent {
-            val dark = isSystemInDarkTheme()
-            val controller = remember(dark) {
+            // 外观与底栏三项设置（§4.1）：状态在这里持有并落盘，
+            // 主题控制器只认这里算出的明暗，模块侧不读这些键、
+            // 不受主题切换影响
+            var themeMode by remember {
+                mutableStateOf(prefs.getInt(KEY_THEME_MODE, THEME_MODE_FOLLOW))
+            }
+            var barFloating by remember {
+                mutableStateOf(prefs.getBoolean(KEY_BAR_FLOATING, true))
+            }
+            var barGlass by remember {
+                mutableStateOf(prefs.getBoolean(KEY_BAR_GLASS, true))
+            }
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (themeMode) {
+                THEME_MODE_LIGHT -> false
+                THEME_MODE_DARK -> true
+                else -> systemDark
+            }
+            val controller = remember(themeMode, dark) {
                 ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
             }
-            MiuixTheme(controller = controller) { AppRoot() }
+            MiuixTheme(controller = controller) {
+                AppRoot(
+                    themeMode = themeMode,
+                    onThemeModeChange = {
+                        themeMode = it
+                        prefs.edit().putInt(KEY_THEME_MODE, it).apply()
+                    },
+                    barFloating = barFloating,
+                    onBarFloatingChange = {
+                        barFloating = it
+                        prefs.edit().putBoolean(KEY_BAR_FLOATING, it).apply()
+                    },
+                    barGlass = barGlass,
+                    onBarGlassChange = {
+                        barGlass = it
+                        prefs.edit().putBoolean(KEY_BAR_GLASS, it).apply()
+                    },
+                )
+            }
         }
     }
 
     companion object {
         const val PREFS = "rm_settings"
         const val KEY_DIAG = "diag"
+        const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_BAR_FLOATING = "bar_floating"
+        const val KEY_BAR_GLASS = "bar_glass"
     }
 }
 
 @Composable
-private fun AppRoot() {
+private fun AppRoot(
+    themeMode: Int,
+    onThemeModeChange: (Int) -> Unit,
+    barFloating: Boolean,
+    onBarFloatingChange: (Boolean) -> Unit,
+    barGlass: Boolean,
+    onBarGlassChange: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember {
@@ -110,7 +158,7 @@ private fun AppRoot() {
     }
     val backdrop = rememberLayerBackdrop()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomPadding = dockBottomPadding(navBottom)
+    val bottomPadding = dockBottomPadding(navBottom, barFloating)
 
     fun reload() {
         scope.launch {
@@ -210,6 +258,12 @@ private fun AppRoot() {
             )
             else -> SettingsPage(
                 backdrop = backdrop,
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange,
+                barFloating = barFloating,
+                onBarFloatingChange = onBarFloatingChange,
+                barGlass = barGlass,
+                onBarGlassChange = onBarGlassChange,
                 diagEnabled = diagEnabled,
                 onDiagChange = { newValue ->
                     diagEnabled = newValue
@@ -234,6 +288,8 @@ private fun AppRoot() {
             ),
             selectedIndex = tab,
             onSelect = { tab = it },
+            floating = barFloating,
+            glass = barGlass,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(),

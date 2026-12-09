@@ -22,8 +22,8 @@ android {
         applicationId = "io.github.yuxiximyxx.readingmanager"
         minSdk = 34   // Android 14（MagicOS 8 起，与其他自研模块一致）
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.2.0"
     }
 
     signingConfigs {
