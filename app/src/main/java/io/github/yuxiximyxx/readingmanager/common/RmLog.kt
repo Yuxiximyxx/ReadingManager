@@ -43,6 +43,14 @@ object RmLog {
         emit("I", tag, msg)
     }
 
+    /**
+     * 无条件输出：启动期关键里程碑专用，不受 [enabled] 门控——诊断
+     * 链本身不能被诊断开关关掉，否则「为什么没日志」永远查不清。
+     */
+    fun always(tag: String, msg: String) {
+        emit("I", tag, msg)
+    }
+
     fun w(tag: String, msg: String) {
         emit("W", tag, msg)
     }
@@ -64,6 +72,16 @@ object RmLog {
 
     /** 给一个 File 做带轮转的追加 sink（超过 512KB 轮转成 .old）。 */
     fun fileSink(file: File): (String) -> Unit {
+        val checked = fileSinkChecked(file)
+        return { line -> checked(line) }
+    }
+
+    /**
+     * 同 [fileSink]，但返回这一行是否真写进去了——宿主进程拿它判定
+     * module.log 可不可写：写失败本身必须留痕，不能再像旧版那样被
+     * runCatching 静默吞掉（诊断路盲掉就是这么来的）。
+     */
+    fun fileSinkChecked(file: File): (String) -> Boolean {
         return { line ->
             synchronized(file) {
                 runCatching {
@@ -74,7 +92,8 @@ object RmLog {
                         file.renameTo(old)
                     }
                     file.appendText(line + "\n", Charsets.UTF_8)
-                }
+                    true
+                }.getOrDefault(false)
             }
         }
     }

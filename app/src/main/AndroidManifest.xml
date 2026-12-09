@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 包可见性（Android 11+）：只声明要探测的四个阅读软件（阅读两
+         个同源包），装机/版本探测与点书拉起宿主的 launch intent 都靠它，
+         不声明 getPackageInfo 一律 NameNotFound、会误报「未安装」。
+         不用 QUERY_ALL_PACKAGES 这种全量权限。 -->
+    <queries>
+        <package android:name="io.legado.kazusa" />
+        <package android:name="io.legado.app" />
+        <package android:name="com.qidian.QDReader" />
+        <package android:name="com.qq.reader" />
+        <package android:name="com.dragon.read.oversea.gp" />
+    </queries>
+
     <!-- 封面与检查更新 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 跨软件同步通道落在公共 Download 目录：管理器侧读写通道文件

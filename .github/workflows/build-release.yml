@@ -50,31 +50,31 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/ReadingManager-v0.1.1.apk
+          cp "$SRC" dist/ReadingManager-v0.1.2.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/ReadingManager-v0.1.1.apk
+          "$SDK/apksigner" verify --print-certs dist/ReadingManager-v0.1.2.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.1
-          name: ReadingManager v0.1.1
+          tag_name: v0.1.2
+          name: ReadingManager v0.1.2
           body: |
-            v0.1.1：四件修复/调整打包（修 bug 与结构调整，无新功能，涨 c 位）。
+            v0.1.2：同步诊断加固 + 包可见性修复 + 设置页四修（全是修 bug，涨 c 位）。
 
-            - 同步修复（根因）：阅读认错了包——小乐用的是 MD3 版 io.legado.kazusa，v0.1.0 只认 io.legado.app，hook 没进进程、书架自然同步不过来。本版适配目标改认 io.legado.kazusa 为主、io.legado.app 同源一并保留；目标包全程按宿主实际包名走（进程判、快照登记、拉起阅读页、管理器拉起宿主），作用域清单同步更新。
-            - 底栏点击切换修复：拖动本来就对，坏的只是点击——抬手时拿动画进行中的值取整，快速点远端标签会停在中间页。本版点击与拖动分开算目标：纯点击的目标就是按下命中的那一格，拖动的目标计算与药丸形变一字未动。
-            - 关于页改设置页：底栏第三栏改「设置」；原关于内容整节搬进设置页（头部面板/版本/检查更新/项目地址/页脚），诊断开关与日志导出也归到设置页；来源页只留四家接入状态与同步通道状态。
-            - 头部玻璃面板收回 §8 标准尺寸（高 92dp、图标 58dp），材质改非采样磨砂（磨砂填充 + 高光描边，不再真采样）。
+            - 同步诊断加固：作用域已确认勾上后仍无 module.log，把诊断链逐段审了一遍——hook 链（包名匹配 → Application.onCreate 钩子 → 主进程判据 → diag 门控）没有必然静默跳过的代码，但有三个盲点：module.log 写失败被静默吞、关键阶段在 LSPosed 日志里没有独立证据、管理器导出只走普通文件 IO 读 module.log（没全部文件访问时会把「读不到」误报成「没写」）。本版给每一阶段（包命中、onCreate 触发含进程名、主进程判据的两个取值、legado.db 路径与在不在、第一份快照落盘、每次写入失败）都加了无条件双写证据（LSPosed 日志搜 [stage]），module.log 写失败本身也会报一次；导出改走通道读法并注明全部文件访问状态。
+            - 包可见性修复：来源页「阅读」明明装了却显示「未安装」——Android 11+ 没声明可见性时 getPackageInfo 探不到其他应用。manifest 已按名声明四个阅读软件（阅读含 kazusa 与原版两包）的 queries，装机/版本探测与点书拉起宿主都恢复正常，不用 QUERY_ALL_PACKAGES 全量权限。
+            - 来源页状态如实化：已接入但还没收到快照时，阅读行右侧改显示「未收到模块快照」，不再只写已接入误导。
+            - 设置页四修：①页面重组为「设置」「关于」两个带组题的分区，设置项不再藏在「诊断」名下；②应用名改走主题色，夜间模式看得见了；③头部玻璃面板宽收至 280dp 居中（高 92dp 不变，数值待目视定案）；④药丸偶发拉成长椭圆的竞态加固：release 的等待改限时、落稳后补对齐校正、药丸偏移与速度输入都钳幅，拖动手感与弹簧配方未动（低复现，属尽力加固，不保证绝迹）。
 
             真机验法：
-            1. 覆盖装后在 LSPosed 勾选模块作用域「阅读」（io.legado.kazusa），强停一次阅读；
-            2. 打开管理器授予「全部文件访问」，在阅读里读一本书到中途，回到管理器：书架应同步到这本书与进度；
-            3. 底栏三页任意互点（尤其书架↔设置直点）应直达，不停在来源页；拖动切换手感不变；
-            4. 设置页里能看到「关于」一节与诊断开关/日志导出，头部面板尺寸与质感正常；
-            5. 出问题导出诊断日志（设置页），LSPosed 日志搜 [ReadingManager] 也可。
-          files: dist/ReadingManager-v0.1.1.apk
+            1. 覆盖装后强停一次阅读再打开，LSPosed 日志页搜 [ReadingManager]：应依次看到 [stage] hook installed、onCreate fired、adapter init（main=true）、legado.db 路径、first shelf snapshot written；
+            2. 若只有 hook installed 没有 onCreate fired，或出现 module.log 写入失败，把 LSPosed 日志那几行截图发回；
+            3. 管理器书架应同步到书与进度；来源页阅读行显示「已安装 版本 · 书架 N 本」，未同步时显示「未收到模块快照」；
+            4. 设置页：设置/关于两分区一眼可辨；夜间模式下应用名清晰；头部面板明显变窄居中；
+            5. 底栏快速连点、点拖交叠多试几次，药丸不应再停在两格之间拉长。
+          files: dist/ReadingManager-v0.1.2.apk

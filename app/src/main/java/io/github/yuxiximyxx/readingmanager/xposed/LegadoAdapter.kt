@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
+import de.robv.android.xposed.XposedBridge
 import io.github.yuxiximyxx.readingmanager.common.BookEntry
 import io.github.yuxiximyxx.readingmanager.common.Channel
 import io.github.yuxiximyxx.readingmanager.common.OpenCommand
@@ -58,12 +59,31 @@ object LegadoAdapter {
 
     private var cmdObserver: FileObserver? = null
 
+    private val dbStageLogged = AtomicBoolean(false)
+    private val shelfStageLogged = AtomicBoolean(false)
+
+    /**
+     * 阶段证据：无条件双写（LSPosed 日志 + module.log），不受 diag
+     * 开关门控、不依赖文件可写——同步链每一环到底走没走到，先有
+     * 证据再谈修。只用于里程碑与失败，常驻轮询不走这里防刷屏。
+     */
+    private fun stage(msg: String) {
+        XposedBridge.log("[ReadingManager] [stage] $msg")
+        RmLog.always(TAG, "[stage] $msg")
+    }
+
     fun init(application: Application) {
         if (!inited.compareAndSet(false, true)) return
         app = application
         // 只在主进程干活（Legado 的其他进程不碰）：主进程名 == 宿主包名
-        // （kazusa / app 两包都按实际宿主包名判，不写死某一个）
+        // （kazusa / app 两包都按实际宿主包名判，不写死某一个）。
+        // 判据的两个取值无条件打出来：真对不上时日志里直接见分晓，
+        // 不再靠猜（v0.1.1 审过：比的就是这一对，跳过分支本身也留痕）
         val process = Application.getProcessName()
+        stage(
+            "adapter init: pkg=${application.packageName} process=$process " +
+                "main=${process == application.packageName}",
+        )
         if (process != application.packageName) {
             RmLog.i(TAG, "skip non-main process: $process")
             return
@@ -95,6 +115,7 @@ object LegadoAdapter {
             override fun onActivityDestroyed(a: Activity) {}
         })
 
+        stage("adapter ready: pkg=${application.packageName}")
         startCmdObserver()
         // 初次抓取稍等宿主把库打开完
         mainHandler.postDelayed({ io.execute { dumpShelf(true) } }, 2500)
@@ -121,8 +142,14 @@ object LegadoAdapter {
     /** 读 books 表全量；列先 PRAGMA 探明，缺列降级默认值。 */
     private fun readBooks(): List<BookEntry>? {
         val path = dbFile() ?: run {
+            stage("legado.db 打开失败： getDatabasePath 抛异常/无 Context")
             RmLog.w(TAG, "dbFile 不可用")
             return null
+        }
+        // 打开 db 是同步链的阶段证据：路径与在不在只报第一次，
+        // 文件压根不存在则每次都报（那是硬故障不是刷屏）
+        if (dbStageLogged.compareAndSet(false, true) || !path.isFile) {
+            stage("legado.db: path=${path.absolutePath} exists=${path.isFile}")
         }
         if (!path.isFile) {
             RmLog.w(TAG, "legado.db 不存在: ${path.absolutePath}")
@@ -175,6 +202,7 @@ object LegadoAdapter {
             }
             out
         } catch (t: Throwable) {
+            stage("readBooks 失败: ${t.javaClass.name}: ${t.message}")
             RmLog.e(TAG, "readBooks 失败", t)
             null
         } finally {
@@ -218,7 +246,15 @@ object LegadoAdapter {
             lastFingerprint = fp
             lastDumpAt = System.currentTimeMillis()
             RmLog.i(TAG, "shelf dumped: ${books.size} books")
+            // 第一份快照落盘是端到端打通的阶段证据，只报一次
+            if (shelfStageLogged.compareAndSet(false, true)) {
+                stage("first shelf snapshot written: ${books.size} books")
+            }
         } else {
+            stage(
+                "shelf dump 写入失败： ${books.size} books，" +
+                    "普通文件 IO 与 MediaStore 两条路都没写进去（通道不可写）",
+            )
             RmLog.e(TAG, "shelf dump 写入失败（通道不可写）")
         }
     }

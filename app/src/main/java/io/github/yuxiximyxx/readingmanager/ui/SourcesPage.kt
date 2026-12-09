@@ -123,6 +123,9 @@ private fun SourceRow(
     installedVersion: String?,
 ) {
     val scheme = MiuixTheme.colorScheme
+    // 有没有这一家的快照是模块到底回没回传的唯一证据：支持但没快照
+    // 时不许只写「已接入」误导，要把状态如实摆出来
+    val hasSnapshot = shelf != null && shelf.source == source.id
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -138,20 +141,28 @@ private fun SourceRow(
                         else -> "未安装"
                     },
                 )
-                if (source.supported && shelf != null && shelf.source == source.id) {
-                    append(" · 书架 ${shelf.books.size} 本")
+                if (source.supported && hasSnapshot) {
+                    val snap = shelf!!
+                    append(" · 书架 ${snap.books.size} 本")
                     append(
                         " · 同步于 " + SimpleDateFormat("HH:mm", Locale.US)
-                            .format(Date(shelf.syncedAt)),
+                            .format(Date(snap.syncedAt)),
                     )
+                } else if (source.supported) {
+                    append(" · 还没收到模块回传的书架快照")
                 }
             }
             Text(text = sub, fontSize = 13.sp, color = scheme.onSurfaceVariantSummary)
         }
         Text(
-            text = if (source.supported) "已接入" else "未接入",
+            text = when {
+                !source.supported -> "未接入"
+                hasSnapshot -> "已接入"
+                else -> "未收到模块快照"
+            },
             fontSize = 13.sp,
-            color = if (source.supported) scheme.primary else scheme.onSurfaceVariantSummary,
+            color = if (source.supported && hasSnapshot) scheme.primary
+            else scheme.onSurfaceVariantSummary,
         )
     }
 }

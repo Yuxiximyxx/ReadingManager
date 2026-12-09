@@ -67,6 +67,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -154,18 +155,32 @@ private class DampedDragAnimation(
 
     fun release() {
         scope.launch {
-            if (valueAnim.value != valueAnim.targetValue) {
+            // 两个等待都限时（v0.1.2 竞态加固）：旧版等待中读的是活的
+            // targetValue，后续手势把目标改写后等待条件可能永不满足，
+            // press/缩放就停在绽放态回不来——药丸偶发被拉成长椭圆、
+            // 停在两格之间的主嫌疑。捕获进入时的目标、超时直接放行。
+            val target = valueAnim.targetValue
+            if (valueAnim.value != target) {
                 val threshold = (valueRange.endInclusive - valueRange.start) * 0.025f
-                snapshotFlow { valueAnim.value }
-                    .filter { abs(it - valueAnim.targetValue) < threshold }
-                    .first()
+                withTimeoutOrNull(600) {
+                    snapshotFlow { valueAnim.value }
+                        .filter { abs(it - target) < threshold }
+                        .first()
+                }
             }
             if (pressAnim.value < 0.75f) {
-                snapshotFlow { pressAnim.value }.filter { it >= 0.75f }.first()
+                withTimeoutOrNull(600) {
+                    snapshotFlow { pressAnim.value }.filter { it >= 0.75f }.first()
+                }
             }
             launch { pressAnim.animateTo(0f, pressSpec) }
             launch { scaleXAnim.animateTo(initialScale, scaleXSpec) }
             launch { scaleYAnim.animateTo(initialScale, scaleYSpec) }
+            // 落稳校正：并发手势改过道时数值可能停在非目标位，
+            // 补一记对齐——药丸最终位置只认目标格位这一个真相源
+            if (abs(valueAnim.value - valueAnim.targetValue) > 0.001f) {
+                valueAnim.animateTo(valueAnim.targetValue, valueSpec)
+            }
         }
     }
 
@@ -248,6 +263,8 @@ fun FloatingGlassBar(
         )
     }
     val onSelectState = rememberUpdatedState(onSelect)
+    // 已落稳页（父级状态）是手势被打断时的对齐真相源
+    val settledIndex = rememberUpdatedState(selectedIdx)
 
     LaunchedEffect(selectedIdx) {
         currentIndex = selectedIdx
@@ -271,7 +288,10 @@ fun FloatingGlassBar(
                 val change = event.changes.fastFirstOrNull { it.id == pointerId }
                 when {
                     change == null -> {
-                        anim.animateToValue(currentIndex.toFloat())
+                        // 手势流被打断：不信手势内的 currentIndex，
+                        // 对齐回父级已落稳的页（单一真相源）
+                        currentIndex = settledIndex.value
+                        anim.animateToValue(settledIndex.value.toFloat())
                         scope.launch {
                             panelOffset.animateTo(0f, spring(1f, 300f, 0.5f))
                         }
@@ -305,7 +325,12 @@ fun FloatingGlassBar(
                         anim.updateValue(
                             downIndex + (change.position.x - down.position.x) / slotWidthPx,
                         )
-                        scope.launch { panelOffset.snapTo(panelOffset.value + delta) }
+                        scope.launch {
+                            panelOffset.snapTo(
+                                (panelOffset.value + delta)
+                                    .coerceIn(-dockWidthPx, dockWidthPx),
+                            )
+                        }
                     }
                 }
             }
@@ -373,7 +398,10 @@ fun FloatingGlassBar(
                         .width(slotWidth)
                         .fillMaxHeight()
                         .graphicsLayer {
-                            translationX = anim.value * slotWidthPx
+                            // 偏移硬钳在合法格位区间，弹簧/竞态再怎么冲
+                            // 药丸也不许画出底栏两端之外
+                            translationX = anim.value
+                                .coerceIn(0f, (tabs.size - 1).toFloat()) * slotWidthPx
                         }
                         .drawBackdrop(
                             backdrop = backdrop,
@@ -406,7 +434,8 @@ fun FloatingGlassBar(
                             layerBlock = {
                                 scaleX = anim.scaleX
                                 scaleY = anim.scaleY
-                                val v = anim.velocity / 10f
+                                // 速度先钳幅再进拉伸公式，防竞态下的尖峰值
+                                val v = anim.velocity.coerceIn(-20f, 20f) / 10f
                                 scaleX /= 1f - (v * 0.75f).coerceIn(-0.2f, 0.2f)
                                 scaleY *= 1f - (v * 0.25f).coerceIn(-0.2f, 0.2f)
                             },

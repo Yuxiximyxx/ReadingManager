@@ -54,13 +54,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private const val REPO_URL = "https://github.com/Yuxiximyxx/ReadingManager"
 
 /**
- * 设置页：原「关于」整页收进本页作「关于」一节（规范 §8 范式：头部
- * 面板 → 应用名 → 版本行 → 检查更新 → 版本卡 → 简介卡 → 项目卡 →
- * 页脚），诊断（日志开关与导出）也归到这里，分组卡片落位。
+ * 设置页：两个带组题的分区——「设置」（诊断日志开关、导出日志等
+ * 实际设置项）与「关于」（规范 §8 范式：头部面板 → 应用名 → 版本
+ * 行 → 检查更新 → 版本卡 → 简介卡 → 项目卡 → 页脚）。
  *
  * 头部面板按 §6.2/§8 走非采样磨砂：它坐在内容采样层之内，真采样
  * 会采到自己——只用磨砂填充 + 高光描边，不挂 drawBackdrop；尺寸
- * 照 §8 标准：高约 92dp、托图标约 58dp。
+ * 高约 92dp、托图标约 58dp，宽收至 280dp 居中（见面板注释）。
  */
 @Composable
 fun SettingsPage(
@@ -102,13 +102,51 @@ fun SettingsPage(
             ) {
                 Spacer(Modifier.height(topChromeClearance()))
 
-                FrostedHeaderPanel()
+                // 分区一「设置」：实际设置项都归在这儿，组题明示，
+                // 不再藏在「诊断」这种看不出是设置的名目下
+                SmallTitle(text = "设置")
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        SuperSwitch(
+                            title = "诊断日志",
+                            summary = "记录抓取与跳转的每一步，排查问题时导出发回",
+                            checked = diagEnabled,
+                            onCheckedChange = onDiagChange,
+                        )
+                        SettingsDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "导出日志", fontSize = 15.sp)
+                                Text(
+                                    text = "管理器日志 + 模块在阅读进程内的日志，一份打包",
+                                    fontSize = 13.sp,
+                                    color = scheme.onSurfaceVariantSummary,
+                                )
+                            }
+                            Button(onClick = onExportLogs) { Text(text = "导出") }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+                // 分区二「关于」：§8 顺序——头部面板 → 应用名 → 版本行
+                // → 检查更新 → 版本卡 → 简介卡 → 项目卡 → 页脚
+                SmallTitle(text = "关于")
+                FrostedHeaderPanel(
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
 
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = "阅读管理器",
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 Spacer(Modifier.height(6.dp))
@@ -165,7 +203,6 @@ fun SettingsPage(
                 }
 
                 Spacer(Modifier.height(24.dp))
-                SmallTitle(text = "版本")
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         InfoRow("版本名", BuildConfig.VERSION_NAME)
@@ -178,37 +215,6 @@ fun SettingsPage(
                 }
 
                 Spacer(Modifier.height(12.dp))
-                SmallTitle(text = "诊断")
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        SuperSwitch(
-                            title = "诊断日志",
-                            summary = "记录抓取与跳转的每一步，排查问题时导出发回",
-                            checked = diagEnabled,
-                            onCheckedChange = onDiagChange,
-                        )
-                        SettingsDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "导出日志", fontSize = 15.sp)
-                                Text(
-                                    text = "管理器日志 + 模块在阅读进程内的日志，一份打包",
-                                    fontSize = 13.sp,
-                                    color = scheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            Button(onClick = onExportLogs) { Text(text = "导出") }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-                SmallTitle(text = "简介")
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "把分散在各阅读软件里的书架和阅读进度汇总到一处：" +
@@ -221,7 +227,6 @@ fun SettingsPage(
                 }
 
                 Spacer(Modifier.height(12.dp))
-                SmallTitle(text = "项目")
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
@@ -269,11 +274,13 @@ fun SettingsPage(
 }
 
 /**
- * 头部面板（§8 标准尺寸：高 92dp、图标 58dp）：非采样磨砂——
- * 磨砂渐变填充 + 高光渐变描边，不采样任何 backdrop（§6.2）。
+ * 头部面板：非采样磨砂——磨砂渐变填充 + 高光渐变描边，不采样
+ * 任何 backdrop（§6.2）。尺寸：高 92dp、图标 58dp 照 §8；宽 §8
+ * 没定数值，v0.1.1 的跟内容宽被小乐嫌整体太大，v0.1.2 起收至
+ * 280dp 居中（待他目视定案，定案后补进规范）。
  */
 @Composable
-private fun FrostedHeaderPanel() {
+private fun FrostedHeaderPanel(modifier: Modifier = Modifier) {
     val scheme = MiuixTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     val shape = RoundedCornerShape(16.dp)
@@ -291,8 +298,8 @@ private fun FrostedHeaderPanel() {
         0.65f to rimBottom.copy(alpha = 0f), 1f to rimBottom,
     )
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
+            .width(280.dp)
             .height(92.dp)
             .clip(shape)
             .background(fill)

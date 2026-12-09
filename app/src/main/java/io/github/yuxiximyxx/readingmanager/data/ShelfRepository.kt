@@ -136,14 +136,20 @@ object ShelfRepository {
         sb.append("=== ReadingManager 诊断日志 ===\n")
         sb.append("app ${io.github.yuxiximyxx.readingmanager.BuildConfig.VERSION_NAME} " +
             "(${io.github.yuxiximyxx.readingmanager.BuildConfig.VERSION_CODE})\n")
-        sb.append("device Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n\n")
+        sb.append("device Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n")
+        sb.append(
+            "allFilesAccess=${Channel.hasAllFilesAccess()}" +
+                "（false 时管理器读通道文件受限，module.log 读不到不等于模块没写）\n\n",
+        )
         sb.append("--- app.log ---\n")
         for (name in listOf("app.log.old", "app.log")) {
             val f = File(dir, name)
             if (f.isFile) sb.append(f.readText()).append('\n')
         }
         sb.append("--- module.log（宿主进程） ---\n")
-        val moduleLog = Channel.readPlain(Channel.MODULE_LOG_FILE)
+        // 普通文件 IO 优先、MediaStore 兜底（readChannel）：只走 readPlain
+        // 时管理器没全部文件访问就读不到，会把「读不到」误报成「没写」
+        val moduleLog = Channel.readChannel(context, Channel.MODULE_LOG_FILE)
         if (moduleLog != null) sb.append(moduleLog).append('\n')
         else sb.append("（读不到 module.log：宿主未写或无存储权限）\n")
         out.writeText(sb.toString())
