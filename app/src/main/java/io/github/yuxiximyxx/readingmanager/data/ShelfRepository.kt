@@ -40,7 +40,11 @@ object ShelfRepository {
         ),
         SourceInfo("qidian", "起点读书", listOf("com.qidian.QDReader"), supported = false),
         SourceInfo("qqreader", "QQ阅读", listOf("com.qq.reader"), supported = false),
-        SourceInfo("fanqie", "番茄小说", listOf("com.dragon.read.oversea.gp"), supported = false),
+        SourceInfo(
+            Channel.SOURCE_FANQIE, "番茄小说",
+            listOf(Channel.FANQIE_PACKAGE),
+            supported = true,
+        ),
     )
 
     fun sourceInfo(id: String): SourceInfo? = SOURCES.firstOrNull { it.id == id }
@@ -267,7 +271,7 @@ object ShelfRepository {
         // 模块根本没被注入（转 LSPosed 注入层定案）
         val stageLog = readStageLogText()
         if (stageLog != null) sb.append(stageLog).append('\n')
-        else sb.append("（没有 rm_stage.log：模块还没在任何 Legado 进程里留下记录）\n")
+        else sb.append("（没有 rm_stage.log：模块还没在任何宿主进程里留下记录）\n")
         out.writeText(sb.toString())
         return out
     }

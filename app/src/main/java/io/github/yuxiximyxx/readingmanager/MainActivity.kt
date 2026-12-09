@@ -57,6 +57,8 @@ import io.github.yuxiximyxx.readingmanager.ui.dockBottomPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.NavigationBar
+import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -283,20 +285,43 @@ private fun AppRoot(
                 bottomPadding = bottomPadding,
             )
         }
-        FloatingGlassBar(
-            backdrop = backdrop,
-            tabs = listOf(
-                DockTab(IconShelf, "书架"),
-                DockTab(IconSources, "来源"),
-                DockTab(IconSettings, "设置"),
-            ),
-            selectedIndex = tab,
-            onSelect = { tab = it },
-            floating = barFloating,
-            glass = barGlass,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
+        val tabs = listOf(
+            DockTab(IconShelf, "书架"),
+            DockTab(IconSources, "来源"),
+            DockTab(IconSettings, "设置"),
         )
+        if (barFloating) {
+            FloatingGlassBar(
+                backdrop = backdrop,
+                tabs = tabs,
+                selectedIndex = tab,
+                onSelect = { tab = it },
+                floating = true,
+                glass = barGlass,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            )
+        } else {
+            // 底栏双态（规范 §3）：关悬浮 = 标准 MIUIX 底栏——Miuix
+            // NavigationBar 通栏、条目均分（组件内 weight(1f)）、
+            // 条目高 64dp、组件自带导航 inset 与分界线、选中态按
+            // Miuix 规范（onSurfaceContainer + 粗体）。不许把悬浮
+            // 玻璃栏贴底充数（旧版贴底形态药丸错位、标签重叠）。
+            NavigationBar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            ) {
+                tabs.forEachIndexed { index, dockTab ->
+                    NavigationBarItem(
+                        selected = tab == index,
+                        onClick = { tab = index },
+                        icon = dockTab.icon,
+                        label = dockTab.label,
+                    )
+                }
+            }
+        }
     }
 }

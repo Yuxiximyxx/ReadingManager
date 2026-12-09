@@ -47,6 +47,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** 顶栏内分组筛选行的定高：顶栏柱实测带高与内容留白共用同一个数。 */
+private val FILTER_ROW_HEIGHT = 48.dp
+
 /** 最后阅读时间的相对表述。 */
 internal fun relTime(ts: Long): String {
     if (ts <= 0) return ""
@@ -71,19 +74,42 @@ fun ShelfPage(
     bottomPadding: Dp,
 ) {
     // 分组筛选（全部/在读/已读/未读）：只过滤管理器侧展示，
-    // 判据走 BookEntry.readGroup() 的统一进度字段，来源无关
+    // 判据走 BookEntry.readGroup() 的统一进度字段，来源无关。
+    // v0.4.0 起筛选行挪进顶栏层（标题行之下、渐进模糊带之内）：
+    // RmTopChrome 的顶栏柱高度是实测驱动模糊带高的，把筛选行放进
+    // 顶栏柱，带高自动跟随；内容区顶部留白相应补一行高（48dp）。
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
     val filterGroup = ReadGroup.entries.getOrElse(filterIndex) { ReadGroup.ALL }
+    val counts = shelf?.books?.groupingBy { it.readGroup() }?.eachCount() ?: emptyMap()
+    val filterVisible = shelf != null && shelf.books.isNotEmpty()
     RmTopChrome(
         backdrop = backdrop,
         topBar = {
-            RmTopBar(title = "书架", backdrop = backdrop) {
-                GlassCircleButton(
-                    backdrop = backdrop,
-                    icon = IconRefresh,
-                    description = "刷新书架",
-                    onClick = onRefresh,
-                )
+            Column {
+                RmTopBar(title = "书架", backdrop = backdrop) {
+                    GlassCircleButton(
+                        backdrop = backdrop,
+                        icon = IconRefresh,
+                        description = "刷新书架",
+                        onClick = onRefresh,
+                    )
+                }
+                if (filterVisible) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(FILTER_ROW_HEIGHT)
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        GroupFilterRow(
+                            counts = counts,
+                            total = shelf?.books?.size ?: 0,
+                            selected = filterGroup,
+                            onSelect = { filterIndex = it.ordinal },
+                        )
+                    }
+                }
             }
         },
     ) { contentModifier ->
@@ -93,7 +119,14 @@ fun ShelfPage(
                 start = 16.dp, end = 16.dp, bottom = bottomPadding,
             ),
         ) {
-            item { Spacer(Modifier.height(topChromeClearance())) }
+            item {
+                Spacer(
+                    Modifier.height(
+                        topChromeClearance() +
+                            if (filterVisible) FILTER_ROW_HEIGHT else 0.dp,
+                    ),
+                )
+            }
             if (!storageGranted) {
                 item {
                     GuideCard(
@@ -110,9 +143,9 @@ fun ShelfPage(
                 shelf == null -> item {
                     GuideCard(
                         title = "还没有同步到书架",
-                        body = "1. 在 LSPosed 里给本模块勾选作用域「阅读」；\n" +
-                            "2. 强停一次阅读，让模块进进程；\n" +
-                            "3. 在阅读里打开任意一本书读几页，再回到这里刷新。\n" +
+                        body = "1. 在 LSPosed 里给本模块勾选作用域（阅读 / 番茄小说）；\n" +
+                            "2. 强停一次对应的阅读软件，让模块进进程；\n" +
+                            "3. 在软件里打开任意一本书读几页，再回到这里刷新。\n" +
                             "模块会把书架和进度抓到通道里，显示在这一页。",
                         buttonText = null,
                         onButton = null,
@@ -121,23 +154,13 @@ fun ShelfPage(
                 shelf.books.isEmpty() -> item {
                     GuideCard(
                         title = "书架是空的",
-                        body = "已经连上阅读，但它的书架里还没有书。先在阅读里添加书籍并读几页，" +
+                        body = "已经连上阅读软件，但书架里还没有书。先在软件里添加书籍并读几页，" +
                             "再回到这里刷新。",
                         buttonText = null,
                         onButton = null,
                     )
                 }
                 else -> {
-                    val counts = shelf.books.groupingBy { it.readGroup() }.eachCount()
-                    item {
-                        GroupFilterRow(
-                            counts = counts,
-                            total = shelf.books.size,
-                            selected = filterGroup,
-                            onSelect = { filterIndex = it.ordinal },
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
                     val visible = if (filterGroup == ReadGroup.ALL) shelf.books
                     else shelf.books.filter { it.readGroup() == filterGroup }
                     if (visible.isEmpty()) {

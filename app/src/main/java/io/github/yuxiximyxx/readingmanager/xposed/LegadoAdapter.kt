@@ -17,7 +17,11 @@ import io.github.yuxiximyxx.readingmanager.common.ShelfSnapshot
 import io.github.yuxiximyxx.readingmanager.common.StageLog
 import org.json.JSONObject
 import java.io.File
+import java.lang.ref.WeakReference
+import java.lang.reflect.Method
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -35,6 +39,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   extra startRoute="book/read" + bookUrl + readAloud=false +
  *   inBookshelf=true + chapterChanged=false，MainActivity 在
  *   onCreate/onNewIntent 里 resolveStartRoute 压入阅读路由。
+ *   v0.4.0 起投递方式换内部路径：外部 startActivity 真机无效，
+ *   改对活着的 MainActivity 在进程内直调 onNewIntent（3.26.33
+ *   tag 源码实核：onNewIntent → resolveStartRoute → routeEvents →
+ *   MainNavigator.navigateToRoute，与书架点书同一终点），外部
+ *   startActivity 只留冷启/失败兜底。
  *
  * 本类只读它的数据、调它的公开入口，不引用 Legado 的任何类
  * （GPL 边界：不搬代码进本项目），DB 走 Android SQLite API 按表名/
@@ -67,6 +76,17 @@ object LegadoAdapter {
 
     @Volatile
     private var currentActivity: Activity? = null
+
+    /**
+     * 活着的 MainActivity 实例（v0.4.0 内部路径用）：MD3 fork 是单
+     * Activity 架构，书架点书走 MainNavigator.navigateToRoute 压
+     * MainRouteReadBook；外部 startActivity 的路由投递真机无效
+     * （v0.3.0 教训），改在进程内对活着的 MainActivity 直接调它
+     * 自己的 onNewIntent ——那正是 fork 处理外部路由意图的入口
+     * （resolveStartRoute → routeEvents → navigateToRoute）。
+     */
+    @Volatile
+    private var mainActivityRef: WeakReference<Activity>? = null
 
     @Volatile
     private var lastFingerprint: String = ""
@@ -116,6 +136,9 @@ object LegadoAdapter {
             Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
                 currentActivity = activity
+                if (activity.javaClass.name == MAIN_ACTIVITY) {
+                    mainActivityRef = WeakReference(activity)
+                }
                 // 回到前台是消费指令与刷新书架的最佳时机
                 io.execute {
                     checkOpenCommand()
@@ -129,11 +152,17 @@ object LegadoAdapter {
                 io.execute { dumpShelf(false) }
             }
 
-            override fun onActivityCreated(a: Activity, b: Bundle?) {}
+            override fun onActivityCreated(a: Activity, b: Bundle?) {
+                if (a.javaClass.name == MAIN_ACTIVITY) {
+                    mainActivityRef = WeakReference(a)
+                }
+            }
             override fun onActivityStarted(a: Activity) {}
             override fun onActivityStopped(a: Activity) {}
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
-            override fun onActivityDestroyed(a: Activity) {}
+            override fun onActivityDestroyed(a: Activity) {
+                if (mainActivityRef?.get() === a) mainActivityRef = null
+            }
         })
 
         stage("adapter ready: pkg=${application.packageName}")
@@ -401,35 +430,29 @@ object LegadoAdapter {
             runCatching { db?.close() }
         }
 
-        // 段三：按 MD3 fork 的 MainIntent.createReadBookIntent 契约拉
-        // 阅读路由——目标是宿主 launcher 组件（MainActivity，singleTask，
-        // 已在前台时走 onNewIntent 的 resolveStartRoute），不是上游的
-        // ReadBookActivity（fork 已删除该类，直拉必抛
-        // ActivityNotFoundException、界面只落到宿主首页——旧版根因）。
+        // 段三（v0.4.0 换路线）：v0.3.0 的外部 startActivity 路由投递
+        // 真机无效（意图到了、路由没压进 Nav3 栈，只落到阅读首页）。
+        // 本版主路走进程内投递：对活着的 MainActivity 直接调它自己的
+        // onNewIntent —— 3.26.33 源码实核，onNewIntent 里
+        // resolveStartRoute(intent) 把 book/read 解析成
+        // MainRouteReadBook，再经 routeEvents（extraBufferCapacity=1）
+        // 交给组合内的收集器调 MainNavigator.navigateToRoute 压栈，
+        // 与书架点书的终点是同一条内部路径。宿主没活着的
+        // MainActivity（冷启场景）或内部投递失败时，才退回
+        // startActivity 外部投递兜底（冷启时 Content 的 remember
+        // startRoutes 会读这份意图，同样成立）。
+        val intent = buildReadBookIntent(ctx, cmd)
+        if (deliverViaMainActivity(intent, cmd)) {
+            mainHandler.postDelayed({ io.execute { dumpShelf(true) } }, 1500)
+            return true
+        }
         return try {
-            val intent = Intent().apply {
-                val comp = runCatching {
-                    ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.component
-                }.getOrNull()
-                if (comp != null) setComponent(comp)
-                else setClassName(ctx.packageName, MAIN_ACTIVITY)
-                putExtra(EXTRA_START_ROUTE, ROUTE_READ_BOOK)
-                putExtra(EXTRA_BOOK_URL, cmd.bookKey)
-                putExtra(EXTRA_READ_ALOUD, false)
-                putExtra(EXTRA_IN_BOOKSHELF, true)
-                putExtra(EXTRA_CHAPTER_CHANGED, false)
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                )
-            }
             ctx.startActivity(intent)
             stage(
-                "read route launched: component=${intent.component?.className} " +
-                    "book=${cmd.bookKey}",
+                "read route launched (fallback intent): " +
+                    "component=${intent.component?.className} book=${cmd.bookKey}",
             )
-            RmLog.i(TAG, "read route launched")
+            RmLog.i(TAG, "read route launched (fallback intent)")
             // 打开后宿主进度可能随会话初始化再变，补抓一份
             mainHandler.postDelayed({ io.execute { dumpShelf(true) } }, 1500)
             true
@@ -439,5 +462,86 @@ object LegadoAdapter {
             RmLog.e(TAG, "拉起阅读页失败", t)
             false
         }
+    }
+
+    /** 按 MainIntent.createReadBookIntent 契约拼路由意图（3.26.33 实核）。 */
+    private fun buildReadBookIntent(ctx: android.content.Context, cmd: OpenCommand): Intent =
+        Intent().apply {
+            val comp = runCatching {
+                ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.component
+            }.getOrNull()
+            if (comp != null) setComponent(comp)
+            else setClassName(ctx.packageName, MAIN_ACTIVITY)
+            putExtra(EXTRA_START_ROUTE, ROUTE_READ_BOOK)
+            putExtra(EXTRA_BOOK_URL, cmd.bookKey)
+            putExtra(EXTRA_READ_ALOUD, false)
+            putExtra(EXTRA_IN_BOOKSHELF, true)
+            putExtra(EXTRA_CHAPTER_CHANGED, false)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            )
+        }
+
+    /**
+     * 进程内投递：主线程上对活着的 MainActivity 反射调 onNewIntent。
+     * 成功/失败都留 stage 原文；没有活实例、实例已结束、反射打不中
+     * 都返回 false 让调用方走外部投递兜底（fail-open）。
+     */
+    private fun deliverViaMainActivity(intent: Intent, cmd: OpenCommand): Boolean {
+        val activity = mainActivityRef?.get()
+        if (activity == null) {
+            stage("internal route skipped: 没有活着的 MainActivity 实例，走外部投递兜底")
+            return false
+        }
+        if (activity.isFinishing || activity.isDestroyed) {
+            stage("internal route skipped: MainActivity 正在结束/已销毁，走外部投递兜底")
+            return false
+        }
+        val latch = CountDownLatch(1)
+        val delivered = AtomicBoolean(false)
+        activity.runOnUiThread {
+            try {
+                findOnNewIntent(activity.javaClass).invoke(activity, intent)
+                delivered.set(true)
+            } catch (t: Throwable) {
+                val cause = (t as? java.lang.reflect.InvocationTargetException)
+                    ?.targetException ?: t
+                stage(
+                    "internal route failed: ${cause.javaClass.name}: ${cause.message}",
+                )
+                RmLog.e(TAG, "internal route 投递失败", cause)
+            } finally {
+                latch.countDown()
+            }
+        }
+        val finished = runCatching { latch.await(2, TimeUnit.SECONDS) }.getOrDefault(false)
+        if (!finished) {
+            stage("internal route timeout: 主线程 2 秒内没执行完，走外部投递兜底")
+            return false
+        }
+        if (delivered.get()) {
+            stage(
+                "internal route delivered: MainActivity.onNewIntent -> " +
+                    "MainRouteReadBook(book=${cmd.bookKey})",
+            )
+            RmLog.i(TAG, "internal route delivered")
+        }
+        return delivered.get()
+    }
+
+    /** 沿类层次找 onNewIntent(Intent)（MainActivity 自己覆写的那份）。 */
+    private fun findOnNewIntent(cls: Class<*>): Method {
+        var c: Class<*>? = cls
+        while (c != null) {
+            try {
+                return c.getDeclaredMethod("onNewIntent", Intent::class.java)
+                    .apply { isAccessible = true }
+            } catch (e: NoSuchMethodException) {
+                c = c.superclass
+            }
+        }
+        throw NoSuchMethodException("onNewIntent not found in ${cls.name} hierarchy")
     }
 }

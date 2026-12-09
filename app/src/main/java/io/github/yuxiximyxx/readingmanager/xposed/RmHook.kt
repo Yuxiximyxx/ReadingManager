@@ -12,11 +12,13 @@ import io.github.yuxiximyxx.readingmanager.common.StageLog
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 模块入口（assets/xposed_init 指向本类）。第一期作用域只有
+ * 模块入口（assets/xposed_init 指向本类）。作用域按来源分发：
  * 独立版阅读 Legado 系（io.legato.kazusa 为主、io.legado.app 同源
- * 一并认）：在宿主 Application.onCreate 后把 [LegadoAdapter] 装进
- * 宿主进程，之后抓取/跳转全在宿主进程内完成（数据与入口都是宿主
- * 自己的，不跨进程调管理器）。
+ * 一并认）走 [LegadoAdapter]，番茄小说谷歌版
+ * （com.dragon.read.oversea.gp）走 [FanqieAdapter]：都在宿主
+ * Application.onCreate 后把对应适配装进宿主进程，之后抓取/跳转
+ * 全在宿主进程内完成（数据与入口都是宿主自己的，不跨进程调
+ * 管理器）。
  */
 class RmHook : IXposedHookLoadPackage {
 
@@ -24,7 +26,9 @@ class RmHook : IXposedHookLoadPackage {
     private val moduleLogFailNoted = AtomicBoolean(false)
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
-        if (!Channel.isLegadoPackage(lpparam.packageName)) return
+        val isLegado = Channel.isLegadoPackage(lpparam.packageName)
+        val isFanqie = Channel.isFanqiePackage(lpparam.packageName)
+        if (!isLegado && !isFanqie) return
         try {
             XposedHelpers.findAndHookMethod(
                 Application::class.java,
@@ -68,7 +72,7 @@ class RmHook : IXposedHookLoadPackage {
                             }
                             XposedBridge.log("[ReadingManager] $line")
                         }
-                        LegadoAdapter.init(app)
+                        if (isLegado) LegadoAdapter.init(app) else FanqieAdapter.init(app)
                     }
                 },
             )

@@ -50,27 +50,29 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/ReadingManager-v0.3.0.apk
+          cp "$SRC" dist/ReadingManager-v0.4.0.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/ReadingManager-v0.3.0.apk
+          "$SDK/apksigner" verify --print-certs dist/ReadingManager-v0.4.0.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.0
-          name: ReadingManager v0.3.0
+          tag_name: v0.4.0
+          name: ReadingManager v0.4.0
           body: |
-            v0.3.0：书架分组筛选（新功能，涨 b 位）+ 阅读打开链根因修复。
+            v0.4.0：新增番茄小说谷歌版来源（新功能，涨 b 位）+ Legado 打开链换内部路径 + 底栏双态与书架分组挪顶栏。
 
-            - 书架分组：书架页顶部新增筛选行「全部 / 在读 / 已读 / 未读」（胶囊标签、带各组数量、选中态主色）。判据走统一进度字段、来源无关：未读 = 章节序与章内位置均为 0；已读 = 总章数已知且读到最后一章（总章数缺失不判已读）；其余为在读。
-            - 打开链修复（根因）：MD3 版阅读（legato-with-MD3）已删除上游的 ReadBookActivity，阅读是 MainActivity 内的 Compose 路由；旧版按上游契约直拉该类必抛 ActivityNotFoundException，异常又只落在诊断日志里，表现就是「点书只能拉起阅读、落在首页」。本版按 fork 源码实核的 MainIntent 契约改：启动宿主 launcher 组件（MainActivity，singleTask），带 startRoute="book/read" + bookUrl + readAloud=false + inBookshelf=true + chapterChanged=false。打开链三段（指令消费 / 进度 UPDATE 影响行数 / 路由拉起结果与异常原文）全部补了 [stage] 证据，下次出问题凭日志定案。
-            - 番茄小说谷歌版：GP 版 7.4.3.32 样本本轮没拿到（APKPure/APKMirror/apkcube 均被机器人墙挡、Uptodown 只有 7.0.3.32），按预案不硬造适配——来源页仍如实标「未接入」；管理器侧的多来源合并与每来源快照通道已预留，样本到手即可接。
+            - 番茄小说谷歌版接入（样本 7.4.3.32 / vc74332 静态摸底，结论见仓库外 RECON-FANQIE-GP.md）：本地两套 Room 库按账号放在 files/<uid>/ 下——reading_db_<uid>（t_bookshelf 书架成员 / t_book 书名作者封面总章数 / t_book_progress 进度兜底 / t_local_book 本地书）与 reader_db_<uid>（reader_book_progress 阅读器进度真相）。FanqieAdapter 在番茄进程内按表读（列先 PRAGMA 探明、fail-open），写 fanqie_shelf.json 与阅读合并展示、来源标「番茄小说」。打开走阅读器自己的 ReaderActivity 契约（bookId + book_type + 本地书 book_filepath），打开后阅读器按 reader_book_progress 自行续读到记录章，不需要回写进度。
+            - Legado 点书换内部路径：v0.3.0 的外部 startRoute 意图真机仍进不到书籍页。本版按 HapeLee 发布版 3.26.33 tag 源码实核契约（不是 HEAD）：书架点书的内部路径是 MainNavigator.navigateToRoute 压 MainRouteReadBook，外部意图的官方入口是 MainActivity.onNewIntent（resolveStartRoute → routeEvents → navigateToRoute）。模块本来就在宿主进程内，改对活着的 MainActivity 直调 onNewIntent 投递同一份路由意图；先落 books 行进度的机制不变，外部 startActivity 留作冷启/失败兜底。三段 stage 证据齐全（open_cmd consumed / progress landed rows / internal route delivered 或失败原文）。
+            - 关悬浮 = 标准 MIUIX 底栏：旧版把悬浮玻璃栏贴底的形态是坏的（药丸错位、标签重叠）。本版关掉「悬浮底栏」后直接换 Miuix NavigationBar（通栏、条目均分、条目高 64dp、组件自带导航 inset、选中态按 Miuix 规范）；此口径已写入软件标准布局规范 §3「底栏双态」并同步修订 §4.1。
+            - 书架四组挪进顶栏：全部/在读/已读/未读筛选行从内容区顶部挪到顶栏标题行之下（渐进模糊带之内，带高实测跟随），内容区不再单独占一行；选中态与数量显示不变，切换照旧过滤。
 
             真机验法：
-            1. 覆盖装 v0.3.0，书架页点四个分组各看一眼，数量与过滤结果对得上；
-            2. 点一本书：应跳回阅读并直接落在记录的那一章（不再停在阅读首页）；异常时导出诊断日志，搜 [stage] 看 open_cmd consumed / progress landed rows / read route launched 三行。
-          files: dist/ReadingManager-v0.3.0.apk
+            1. 番茄：LSPosed 勾番茄小说作用域 → 强停番茄 → 打开读几页 → 回管理器：书架应同步到番茄的书、来源标「番茄小说」；点书应跳回番茄并落在记录的那一章。异常时导出日志搜 [stage] 看 fanqie db 发现 / open_cmd consumed (fanqie) / reader launched (fanqie)。
+            2. 阅读：点一本阅读的书，应直接进书籍页落到记录章（不再停首页）；日志搜 internal route delivered。
+            3. 设置里关掉「悬浮底栏」：应变成一条标准 MIUIX 底栏（通栏均分、无药丸无重叠）；书架页四组标签应在顶栏标题下方、滚动时在模糊带里。
+          files: dist/ReadingManager-v0.4.0.apk

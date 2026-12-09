@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">阅读管理器</string>
-    <!-- LSPosed 推荐作用域：独立版阅读 + 本模块自身 -->
+    <!-- LSPosed 推荐作用域：独立版阅读 + 番茄小说谷歌版 + 本模块自身 -->
     <string-array name="xposedscope">
         <item>io.legato.kazusa</item>
         <item>io.legado.app</item>
+        <item>com.dragon.read.oversea.gp</item>
         <item>io.github.yuxiximyxx.readingmanager</item>
     </string-array>
 </resources>

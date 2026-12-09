@@ -99,11 +99,12 @@ private val DOCK_MAX_WIDTH = 380.dp
 fun dockBottomPadding(navBottom: Dp): Dp = navBottom + 112.dp
 
 /**
- * 底部留白随悬浮开关变：悬浮时同上（inset + 112dp）；贴底时栏体
- * 占 68dp 贴在导航区之上，留白 = inset + 68 + 12（栏上呼吸）。
+ * 底部留白随底栏双态变（规范 §3）：悬浮态同上（inset + 112dp）；
+ * 非悬浮态是标准 MIUIX 底栏（NavigationBar 条目高 64dp、组件自带
+ * 导航 inset 垫高），内容留白 = inset + 64 + 12（栏上呼吸）。
  */
 fun dockBottomPadding(navBottom: Dp, floating: Boolean): Dp =
-    if (floating) navBottom + 112.dp else navBottom + DOCK_HEIGHT + 12.dp
+    if (floating) navBottom + 112.dp else navBottom + 64.dp + 12.dp
 
 private fun dockTargetWidth(tabCount: Int, screenWidth: Dp): Dp {
     val cap = minOf(screenWidth - 32.dp, DOCK_MAX_WIDTH)
