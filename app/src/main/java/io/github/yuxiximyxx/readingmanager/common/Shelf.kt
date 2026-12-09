@@ -33,6 +33,28 @@ data class BookEntry(
     val originName: String,
 )
 
+/** 书架分组（管理器侧筛选）：全部 / 在读 / 已读 / 未读。 */
+enum class ReadGroup(val label: String) {
+    ALL("全部"),
+    READING("在读"),
+    FINISHED("已读"),
+    UNREAD("未读"),
+}
+
+/**
+ * 分组判据（来源无关，只用统一进度字段，任何来源接入后同一套）：
+ * - 未读：从未打开——章节序与章内位置均为 0；
+ * - 已读：总章数已知（>0）且已读到最后一章（章节序 ≥ 总章数−1）；
+ *   总章数缺失时不可判已读，落到在读；
+ * - 在读：其余。
+ * 未读优先于已读判（全书仅一章且从未打开时算未读）。
+ */
+fun BookEntry.readGroup(): ReadGroup = when {
+    chapterIndex <= 0 && chapterPos <= 0 -> ReadGroup.UNREAD
+    totalChapters > 0 && chapterIndex >= totalChapters - 1 -> ReadGroup.FINISHED
+    else -> ReadGroup.READING
+}
+
 /** 一次书架快照：模块抓取后整份写入通道文件，管理器整份读。 */
 data class ShelfSnapshot(
     val source: String,

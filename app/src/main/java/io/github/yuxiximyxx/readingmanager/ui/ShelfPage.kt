@@ -2,6 +2,8 @@ package io.github.yuxiximyxx.readingmanager.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,7 +34,9 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import io.github.yuxiximyxx.readingmanager.common.BookEntry
+import io.github.yuxiximyxx.readingmanager.common.ReadGroup
 import io.github.yuxiximyxx.readingmanager.common.ShelfSnapshot
+import io.github.yuxiximyxx.readingmanager.common.readGroup
 import io.github.yuxiximyxx.readingmanager.data.ShelfRepository
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
@@ -62,6 +70,10 @@ fun ShelfPage(
     onGrantStorage: () -> Unit,
     bottomPadding: Dp,
 ) {
+    // 分组筛选（全部/在读/已读/未读）：只过滤管理器侧展示，
+    // 判据走 BookEntry.readGroup() 的统一进度字段，来源无关
+    var filterIndex by rememberSaveable { mutableIntStateOf(0) }
+    val filterGroup = ReadGroup.entries.getOrElse(filterIndex) { ReadGroup.ALL }
     RmTopChrome(
         backdrop = backdrop,
         topBar = {
@@ -115,9 +127,34 @@ fun ShelfPage(
                         onButton = null,
                     )
                 }
-                else -> items(shelf.books, key = { it.source + "|" + it.bookKey }) { book ->
-                    BookCard(book = book, onClick = { onOpenBook(book) })
-                    Spacer(Modifier.height(12.dp))
+                else -> {
+                    val counts = shelf.books.groupingBy { it.readGroup() }.eachCount()
+                    item {
+                        GroupFilterRow(
+                            counts = counts,
+                            total = shelf.books.size,
+                            selected = filterGroup,
+                            onSelect = { filterIndex = it.ordinal },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    val visible = if (filterGroup == ReadGroup.ALL) shelf.books
+                    else shelf.books.filter { it.readGroup() == filterGroup }
+                    if (visible.isEmpty()) {
+                        item {
+                            GuideCard(
+                                title = "「${filterGroup.label}」里还没有书",
+                                body = "换个分组看看，或者先在阅读软件里读几页再回来刷新。",
+                                buttonText = null,
+                                onButton = null,
+                            )
+                        }
+                    } else {
+                        items(visible, key = { it.source + "|" + it.bookKey }) { book ->
+                            BookCard(book = book, onClick = { onOpenBook(book) })
+                            Spacer(Modifier.height(12.dp))
+                        }
+                    }
                 }
             }
         }
@@ -246,6 +283,51 @@ private fun BookCard(book: BookEntry, onClick: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** 分组筛选行：胶囊标签（全部/在读/已读/未读），带各组数量，选中态主色。 */
+@Composable
+private fun GroupFilterRow(
+    counts: Map<ReadGroup, Int>,
+    total: Int,
+    selected: ReadGroup,
+    onSelect: (ReadGroup) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ReadGroup.entries.forEachIndexed { index, group ->
+            if (index > 0) Spacer(Modifier.width(8.dp))
+            val count = if (group == ReadGroup.ALL) total else counts[group] ?: 0
+            GroupFilterChip(
+                text = "${group.label} $count",
+                selected = group == selected,
+                onClick = { onSelect(group) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupFilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MiuixTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) scheme.primary else scheme.surfaceContainer)
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            color = if (selected) scheme.onPrimary else scheme.onSurfaceVariantSummary,
+        )
     }
 }
 

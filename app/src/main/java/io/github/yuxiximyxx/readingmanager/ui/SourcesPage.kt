@@ -39,7 +39,7 @@ import java.util.Locale
 @Composable
 fun SourcesPage(
     backdrop: LayerBackdrop,
-    shelf: ShelfSnapshot?,
+    snapshots: List<ShelfSnapshot>,
     storageGranted: Boolean,
     onGrantStorage: () -> Unit,
     bottomPadding: Dp,
@@ -64,7 +64,7 @@ fun SourcesPage(
                         if (index > 0) RowDivider()
                         SourceRow(
                             source = source,
-                            shelf = shelf,
+                            shelf = snapshots.firstOrNull { it.source == source.id },
                             installedVersion = ShelfRepository.installedVersionAny(
                                 context, source,
                             ),
@@ -101,7 +101,7 @@ fun SourcesPage(
                     // 模块自证：rm_stage.log 写在宿主自己的 Android/data
                     // 里（不需要权限），它出现 = 模块在宿主进程里跑过、
                     // 卡点在 Download 写入；不出现 = 模块没被注入
-                    val stageInfo = androidx.compose.runtime.remember(shelf) {
+                    val stageInfo = androidx.compose.runtime.remember(snapshots) {
                         ShelfRepository.readStageLogInfo()
                     }
                     Text(
@@ -110,9 +110,9 @@ fun SourcesPage(
                                 "${stageInfo.lineCount} 行 · 最后更新 " +
                                 SimpleDateFormat("HH:mm:ss", Locale.US)
                                     .format(Date(stageInfo.lastModified)) +
-                                "）——模块在阅读进程内跑过"
+                                "）——模块在宿主进程内跑过"
                         } else {
-                            "模块阶段日志：未收到——模块还没在阅读进程内留下记录"
+                            "模块阶段日志：未收到——模块还没在任何宿主进程内留下记录"
                         },
                         fontSize = 13.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

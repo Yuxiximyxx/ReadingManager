@@ -27,7 +27,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   抓取不需要 hook 任何方法，直接按表读；
  * - 打开指定章的官方机制就是「books 行的 durChapterIndex/durChapterPos
  *   是阅读会话的唯一真相源」（ReadBook 装载时从该行取），所以跳转 =
- *   把目标进度落回 books 行 + 拉起 ReadBookActivity(bookUrl)。
+ *   把目标进度落回 books 行 + 按宿主自己的意图契约拉起阅读页。
+ *   MD3 fork 已没有 ReadBookActivity（v0.2.x 按上游契约直拉该类，
+ *   真机只能落到宿主首页——根因）：阅读是 MainActivity 内的
+ *   Compose 路由，官方入口是 MainIntent.createReadBookIntent 的契约
+ *   ——启动宿主 launcher 组件（MainActivity，singleTask），带
+ *   extra startRoute="book/read" + bookUrl + readAloud=false +
+ *   inBookshelf=true + chapterChanged=false，MainActivity 在
+ *   onCreate/onNewIntent 里 resolveStartRoute 压入阅读路由。
  *
  * 本类只读它的数据、调它的公开入口，不引用 Legado 的任何类
  * （GPL 边界：不搬代码进本项目），DB 走 Android SQLite API 按表名/
@@ -37,7 +44,16 @@ object LegadoAdapter {
 
     private const val TAG = "legado"
     private const val DB_NAME = "legado.db"
-    private const val READ_ACTIVITY = "io.legado.app.ui.book.read.ReadBookActivity"
+
+    // 宿主阅读页启动契约（MD3 fork MainIntent.createReadBookIntent 实核，
+    // 只拼 Intent 字符串、不引用宿主类，GPL 边界不变）
+    private const val MAIN_ACTIVITY = "io.legado.app.ui.main.MainActivity"
+    private const val EXTRA_START_ROUTE = "startRoute"
+    private const val ROUTE_READ_BOOK = "book/read"
+    private const val EXTRA_BOOK_URL = "bookUrl"
+    private const val EXTRA_READ_ALOUD = "readAloud"
+    private const val EXTRA_IN_BOOKSHELF = "inBookshelf"
+    private const val EXTRA_CHAPTER_CHANGED = "chapterChanged"
     private const val CMD_MAX_AGE_MS = 10 * 60 * 1000L
 
     private val io = Executors.newSingleThreadExecutor { r ->
@@ -238,13 +254,13 @@ object LegadoAdapter {
             books = books.sortedByDescending { it.lastReadTime },
         )
         val bytes = snapshot.toJson().toString().toByteArray(Charsets.UTF_8)
-        var ok = Channel.writeVerifiedPlain(Channel.SHELF_FILE) { bytes }
+        var ok = Channel.writeVerifiedPlain(Channel.shelfFile(Channel.SOURCE_LEGADO)) { bytes }
         if (!ok) {
             // 普通文件 IO 写不动（宿主没给存储权限）时退 MediaStore，
             // owner 变宿主，管理器有全部文件访问时照样读得到
             val ctx = app
             if (ctx != null) {
-                ok = Channel.writeVerifiedMediaStore(ctx, Channel.SHELF_FILE, bytes)
+                ok = Channel.writeVerifiedMediaStore(ctx, Channel.shelfFile(Channel.SOURCE_LEGADO), bytes)
             }
         }
         if (ok) {
@@ -311,6 +327,11 @@ object LegadoAdapter {
         if (cmd.source != Channel.SOURCE_LEGADO || cmd.bookKey.isBlank()) return
         val now = System.currentTimeMillis()
         if (cmd.ts <= 0 || now - cmd.ts > CMD_MAX_AGE_MS || cmd.ts - now > 60_000) {
+            // 过期是异常路径（正常点书秒级消费），留 stage 证据便于定案
+            stage(
+                "open_cmd 已过期丢弃: nonce=${cmd.nonce} age=${now - cmd.ts}ms " +
+                    "book=${cmd.bookKey}",
+            )
             RmLog.w(TAG, "open_cmd 已过期，丢弃 nonce=${cmd.nonce}")
             Channel.deletePlain(Channel.CMD_FILE)
             return
@@ -319,6 +340,12 @@ object LegadoAdapter {
             Channel.deletePlain(Channel.CMD_FILE)
             return
         }
+        // 段一证据：指令被消费（触发点可能是回前台或 FileObserver，
+        // 能走到这里即消费链成立）；执行失败不删文件，下次触发重试
+        stage(
+            "open_cmd consumed: nonce=${cmd.nonce} book=${cmd.bookKey} " +
+                "chapter=${cmd.chapterIndex} pos=${cmd.chapterPos}",
+        )
         RmLog.i(
             TAG,
             "open_cmd 命中: book=${cmd.bookKey} chapter=${cmd.chapterIndex} pos=${cmd.chapterPos}",
@@ -330,7 +357,7 @@ object LegadoAdapter {
     }
 
     /**
-     * 执行打开：先把目标进度落回 books 行，再拉 ReadBookActivity。
+     * 执行打开：先把目标进度落回 books 行，再按宿主契约拉阅读页。
      * 指令里的进度本就来自 books 行（管理器记录 = 宿主最新），正常
      * 情况下这次 UPDATE 是同值落盘，作用是把宿主内存会话可能还没
      * 刷盘的进度口径与打开动作对齐；不改成任何外部值。
@@ -354,6 +381,11 @@ object LegadoAdapter {
                 val rows = stmt.executeUpdateDelete()
                 stmt.close()
                 db.setTransactionSuccessful()
+                // 段二证据：UPDATE 真执行了、命中几行，无条件留痕
+                stage(
+                    "progress landed: rows=$rows book=${cmd.bookKey} " +
+                        "chapter=${cmd.chapterIndex} pos=${cmd.chapterPos}",
+                )
                 RmLog.i(TAG, "progress landed: rows=$rows")
                 if (rows <= 0) {
                     RmLog.w(TAG, "books 里找不到这本书，仍尝试拉起阅读页")
@@ -362,30 +394,48 @@ object LegadoAdapter {
                 db.endTransaction()
             }
         } catch (t: Throwable) {
+            stage("progress 落盘失败: ${t.javaClass.name}: ${t.message}")
             RmLog.e(TAG, "progress 落盘失败", t)
             return false
         } finally {
             runCatching { db?.close() }
         }
 
+        // 段三：按 MD3 fork 的 MainIntent.createReadBookIntent 契约拉
+        // 阅读路由——目标是宿主 launcher 组件（MainActivity，singleTask，
+        // 已在前台时走 onNewIntent 的 resolveStartRoute），不是上游的
+        // ReadBookActivity（fork 已删除该类，直拉必抛
+        // ActivityNotFoundException、界面只落到宿主首页——旧版根因）。
         return try {
             val intent = Intent().apply {
-                // 目标包用宿主实际包名（kazusa / app），类名两包同为 io.legado.app.*
-                setClassName(ctx.packageName, READ_ACTIVITY)
-                putExtra("bookUrl", cmd.bookKey)
+                val comp = runCatching {
+                    ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.component
+                }.getOrNull()
+                if (comp != null) setComponent(comp)
+                else setClassName(ctx.packageName, MAIN_ACTIVITY)
+                putExtra(EXTRA_START_ROUTE, ROUTE_READ_BOOK)
+                putExtra(EXTRA_BOOK_URL, cmd.bookKey)
+                putExtra(EXTRA_READ_ALOUD, false)
+                putExtra(EXTRA_IN_BOOKSHELF, true)
+                putExtra(EXTRA_CHAPTER_CHANGED, false)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                )
             }
-            val starter = currentActivity
-            if (starter != null) {
-                starter.startActivity(intent)
-            } else {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ctx.startActivity(intent)
-            }
-            RmLog.i(TAG, "ReadBookActivity launched")
+            ctx.startActivity(intent)
+            stage(
+                "read route launched: component=${intent.component?.className} " +
+                    "book=${cmd.bookKey}",
+            )
+            RmLog.i(TAG, "read route launched")
             // 打开后宿主进度可能随会话初始化再变，补抓一份
             mainHandler.postDelayed({ io.execute { dumpShelf(true) } }, 1500)
             true
         } catch (t: Throwable) {
+            // 启动异常不许静默吞：原文进 stage 日志，下次凭它定案
+            stage("拉起阅读页失败: ${t.javaClass.name}: ${t.message}")
             RmLog.e(TAG, "拉起阅读页失败", t)
             false
         }

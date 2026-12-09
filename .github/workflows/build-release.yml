@@ -50,28 +50,27 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/ReadingManager-v0.2.1.apk
+          cp "$SRC" dist/ReadingManager-v0.3.0.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/ReadingManager-v0.2.1.apk
+          "$SDK/apksigner" verify --print-certs dist/ReadingManager-v0.3.0.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.1
-          name: ReadingManager v0.2.1
+          tag_name: v0.3.0
+          name: ReadingManager v0.3.0
           body: |
-            v0.2.1：根因修复（纯拼写，零逻辑改动）。阅读 MD3 版的真实包名是 io.legato.kazusa（legato），v0.1.0–v0.2.0 全链误拼成 io.legado.kazusa：一字之差，RmHook 包名匹配直接 return、管理器探针恒 NameNotFound、模块零日志，同步从未真正发生过。
+            v0.3.0：书架分组筛选（新功能，涨 b 位）+ 阅读打开链根因修复。
 
-            - 改动只有拼写：Channel.LEGADO_PACKAGES 主包名、manifest <queries>、xposedscope 数组、注释里的旧拼写全部改为 io.legato.kazusa，全仓 grep 旧拼写已清零。上游 io.legado.app 保留为第二候选；fork 内部类名空间仍是 io.legado.app.*（ReadBookActivity 类名字符串未动）、legado.db 不变；StageLog 路径按宿主实际包名动态拼装，本就无误。
-            - 版本号 vc5（纯 bug 修复，按规则涨 c 位）。
+            - 书架分组：书架页顶部新增筛选行「全部 / 在读 / 已读 / 未读」（胶囊标签、带各组数量、选中态主色）。判据走统一进度字段、来源无关：未读 = 章节序与章内位置均为 0；已读 = 总章数已知且读到最后一章（总章数缺失不判已读）；其余为在读。
+            - 打开链修复（根因）：MD3 版阅读（legato-with-MD3）已删除上游的 ReadBookActivity，阅读是 MainActivity 内的 Compose 路由；旧版按上游契约直拉该类必抛 ActivityNotFoundException，异常又只落在诊断日志里，表现就是「点书只能拉起阅读、落在首页」。本版按 fork 源码实核的 MainIntent 契约改：启动宿主 launcher 组件（MainActivity，singleTask），带 startRoute="book/read" + bookUrl + readAloud=false + inBookshelf=true + chapterChanged=false。打开链三段（指令消费 / 进度 UPDATE 影响行数 / 路由拉起结果与异常原文）全部补了 [stage] 证据，下次出问题凭日志定案。
+            - 番茄小说谷歌版：GP 版 7.4.3.32 样本本轮没拿到（APKPure/APKMirror/apkcube 均被机器人墙挡、Uptodown 只有 7.0.3.32），按预案不硬造适配——来源页仍如实标「未接入」；管理器侧的多来源合并与每来源快照通道已预留，样本到手即可接。
 
             真机验法：
-            1. 覆盖装 v0.2.1 → LSPosed 作用域里阅读的包名应显示 io.legato.kazusa，勾上；
-            2. 强停阅读再打开，回管理器来源页：阅读行应报「已安装 3.26.33」，「模块阶段日志」一行应显示已收到；
-            3. 在阅读里打开一本书读几页，回管理器书架页：应出现这本书，章名与进度对得上；
-            4. 点这本书：应跳回阅读并落在记录的那一章。
-          files: dist/ReadingManager-v0.2.1.apk
+            1. 覆盖装 v0.3.0，书架页点四个分组各看一眼，数量与过滤结果对得上；
+            2. 点一本书：应跳回阅读并直接落在记录的那一章（不再停在阅读首页）；异常时导出诊断日志，搜 [stage] 看 open_cmd consumed / progress landed rows / read route launched 三行。
+          files: dist/ReadingManager-v0.3.0.apk

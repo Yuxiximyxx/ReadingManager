@@ -115,9 +115,13 @@ object ShelfRepository {
      * 宿主进程里跑过；始终不出现 = 模块没被注入。管理器靠全部文件
      * 访问读它，没授权时读不到、按没收到处理（通道卡另有授权状态行）。
      */
+    /** 已接入来源的全部候选包（阶段日志可能写在任一宿主包名下）。 */
+    private fun stageLogPackages(): List<String> =
+        SOURCES.filter { it.supported }.flatMap { it.packageNames }.distinct()
+
     fun readStageLogInfo(): StageLogInfo? {
         var best: StageLogInfo? = null
-        for (pkg in listOf(Channel.LEGADO_PACKAGE_KAZUSA, Channel.LEGADO_PACKAGE)) {
+        for (pkg in stageLogPackages()) {
             val f = Channel.hostStageLogFile(pkg)
             runCatching {
                 if (f.isFile) {
@@ -136,7 +140,7 @@ object ShelfRepository {
     /** 导出用：把存在的 rm_stage.log 原文拼出来（注明来自哪个宿主包）。 */
     fun readStageLogText(): String? {
         val parts = ArrayList<String>()
-        for (pkg in listOf(Channel.LEGADO_PACKAGE_KAZUSA, Channel.LEGADO_PACKAGE)) {
+        for (pkg in stageLogPackages()) {
             val f = Channel.hostStageLogFile(pkg)
             runCatching {
                 if (f.isFile) parts += "[$pkg] ${f.absolutePath}\n" + f.readText()
@@ -145,12 +149,35 @@ object ShelfRepository {
         return if (parts.isEmpty()) null else parts.joinToString("\n")
     }
 
-    /** 读最新书架快照（通道文件整份读；读不到返回 null，UI 走未同步状态）。 */
+    /** 逐来源读书架快照（每来源一份通道文件；读不到/未接入的来源跳过）。 */
+    fun loadSnapshots(context: Context): List<ShelfSnapshot> {
+        val out = ArrayList<ShelfSnapshot>()
+        for (source in SOURCES) {
+            if (!source.supported) continue
+            val text = Channel.readChannel(context, Channel.shelfFile(source.id)) ?: continue
+            runCatching { ShelfSnapshot.fromJson(JSONObject(text)) }
+                .onSuccess { out += it }
+                .onFailure { RmLog.w(TAG, "shelf[${source.id}] 解析失败: ${it.message}") }
+        }
+        return out
+    }
+
+    /**
+     * 合并书架（书架页用）：各来源快照的书目并到一份、按最后阅读
+     * 时间倒序；单本书的来源看 BookEntry.source。没有任何快照时
+     * 返回 null（UI 走未同步状态）。
+     */
     fun loadShelf(context: Context): ShelfSnapshot? {
-        val text = Channel.readChannel(context, Channel.SHELF_FILE) ?: return null
-        return runCatching { ShelfSnapshot.fromJson(JSONObject(text)) }
-            .onFailure { RmLog.w(TAG, "shelf 解析失败: ${it.message}") }
-            .getOrNull()
+        val snaps = loadSnapshots(context)
+        if (snaps.isEmpty()) return null
+        if (snaps.size == 1) return snaps.first()
+        val books = snaps.flatMap { it.books }.sortedByDescending { it.lastReadTime }
+        return ShelfSnapshot(
+            source = "merged",
+            packageName = "",
+            syncedAt = snaps.maxOf { it.syncedAt },
+            books = books,
+        )
     }
 
     /**

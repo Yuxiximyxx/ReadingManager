@@ -152,6 +152,7 @@ private fun AppRoot(
     }
     var tab by remember { mutableIntStateOf(0) }
     var shelf by remember { mutableStateOf<ShelfSnapshot?>(null) }
+    var snapshots by remember { mutableStateOf<List<ShelfSnapshot>>(emptyList()) }
     var storageGranted by remember { mutableStateOf(Channel.hasAllFilesAccess()) }
     var diagEnabled by remember {
         mutableStateOf(prefs.getBoolean(MainActivity.KEY_DIAG, true))
@@ -162,8 +163,11 @@ private fun AppRoot(
 
     fun reload() {
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) { ShelfRepository.loadShelf(context) }
+            val (loaded, snaps) = withContext(Dispatchers.IO) {
+                ShelfRepository.loadShelf(context) to ShelfRepository.loadSnapshots(context)
+            }
             shelf = loaded
+            snapshots = snaps
             storageGranted = Channel.hasAllFilesAccess()
         }
     }
@@ -251,7 +255,7 @@ private fun AppRoot(
             )
             1 -> SourcesPage(
                 backdrop = backdrop,
-                shelf = shelf,
+                snapshots = snapshots,
                 storageGranted = storageGranted,
                 onGrantStorage = { grantStorage() },
                 bottomPadding = bottomPadding,

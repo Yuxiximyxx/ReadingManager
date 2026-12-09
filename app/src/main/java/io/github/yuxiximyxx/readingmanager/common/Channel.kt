@@ -36,6 +36,15 @@ object Channel {
     const val NOMEDIA = ".nomedia"
 
     const val SOURCE_LEGADO = "legado"
+    const val SOURCE_FANQIE = "fanqie"
+
+    /** 番茄小说谷歌版（GP）包名，与国内版 com.dragon.read 是两个包。 */
+    const val FANQIE_PACKAGE = "com.dragon.read.oversea.gp"
+
+    fun isFanqiePackage(pkg: String?): Boolean = pkg == FANQIE_PACKAGE
+
+    /** 每来源一份书架快照文件：<source>_shelf.json（legado 与旧名一致）。 */
+    fun shelfFile(source: String): String = "${source}_shelf.json"
 
     /** 小乐在用的阅读是 MD3 版（kazusa 构建），这是主目标包。 */
     const val LEGADO_PACKAGE_KAZUSA = "io.legato.kazusa"
